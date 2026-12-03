@@ -41,4 +41,4 @@ commit-msg:
 post-checkout:
   commands:
     mise:
-      run: mise -q install
+      run: '[ "{3}" != 1 ] || mise -q install'

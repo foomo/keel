@@ -63,6 +63,8 @@ linters:
         - pattern: ^errors\.Cause$
           pkg: ^github.com/pkg/errors$
           msg: "Use github.com/foomo/go/errors.Cause() or standard library errors.As() or errors.Unwrap() instead."
+        - pkg: ^golang.org/x/crypto/openpgp$
+          msg: "If you are required to interoperate with OpenPGP systems and need a maintained package, consider github.com/ProtonMail/go-crypto/openpgp."
       analyze-types: true
     # https://golangci-lint.run/docs/linters/configuration/#goconst
     goconst:
