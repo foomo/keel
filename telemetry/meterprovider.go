@@ -94,6 +94,31 @@ func NewPrometheusMeterProvider(ctx context.Context) (metric.MeterProvider, erro
 	return newMeterProvider(ctx, exporter)
 }
 
+// latencyBuckets are the explicit histogram boundaries in seconds. They extend
+// the semconv defaults, which stop at 10s, so slow calls do not fall into +Inf.
+var latencyBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10, 15, 30, 60, 120}
+
+// latencyViews returns views applying [latencyBuckets] to the RPC and Temporal
+// duration histograms. Instrumentation libraries cannot override the semconv
+// boundaries, so they are set on the provider.
+func latencyViews() []sdkmetric.View {
+	names := []string{
+		"rpc.server.call.duration",
+		"rpc.client.call.duration",
+		"temporal_*_latency",
+	}
+
+	views := make([]sdkmetric.View, 0, len(names))
+	for _, name := range names {
+		views = append(views, sdkmetric.NewView(
+			sdkmetric.Instrument{Name: name, Kind: sdkmetric.InstrumentKindHistogram},
+			sdkmetric.Stream{Aggregation: sdkmetric.AggregationExplicitBucketHistogram{Boundaries: latencyBuckets}},
+		))
+	}
+
+	return views
+}
+
 // newMeterProvider creates an SDK meter provider with the default resource
 // and reader r and installs it as the global meter provider. It starts host
 // and runtime instrumentation if OTEL_METRICS_HOST_ENABLED or
@@ -119,6 +144,7 @@ func newMeterProvider(ctx context.Context, r sdkmetric.Reader) (metric.MeterProv
 	provider := sdkmetric.NewMeterProvider(
 		sdkmetric.WithReader(r),
 		sdkmetric.WithResource(resource),
+		sdkmetric.WithView(latencyViews()...),
 	)
 
 	otel.SetMeterProvider(provider)
