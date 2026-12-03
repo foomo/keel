@@ -109,7 +109,7 @@ outdated:
 ## Upgrade direct dependencies
 upgrade:
 	@echo "〉go mod upgrade"
-	@$(foreach mod,$(GOMODS),(cd $(dir $(mod)) && echo "📂 $(dir $(mod))" && GOWORK=off go-mod-upgrade --cooldown 7d --ignore '^github\.com/foomo/keel' --no-major) &&) true
+	@$(foreach mod,$(GOMODS),(cd $(dir $(mod)) && echo "📂 $(dir $(mod))" && GOWORK=off go mod tidy && GOWORK=off go-mod-upgrade --cooldown 7d --ignore '^github\.com/foomo/keel' --no-major) &&) true
 	@$(MAKE) tidy
 
 ### Release
