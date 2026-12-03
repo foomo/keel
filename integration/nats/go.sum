@@ -76,8 +76,8 @@ github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeO
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
 github.com/foomo/go v0.17.1 h1:tDrovWbh1dOzsBX19pII6nAPIECswhBmNSPEGBYNawY=
 github.com/foomo/go v0.17.1/go.mod h1:Zz5aBFte6ayLEJ17n4L1bqYmEEja9xTeLKC0Z1wAy+0=
-github.com/foomo/goflux v0.11.0 h1:u8CmBZm+QXJ9zcixybNQaFM+Aeq0jSIoC/Qr05WjIsk=
-github.com/foomo/goflux v0.11.0/go.mod h1:gMTTPIlKnTwAESqfke7vNt0lr8to67bbRjju/DidLpo=
+github.com/foomo/goflux v0.12.0 h1:eJTQLfwSDeIZMR6K/Soi/ogOgGXwmVyl/NoZMMO4VEA=
+github.com/foomo/goflux v0.12.0/go.mod h1:DyQgiAbDwgZq12w+RkZTZI4IvZfyskeVw53x7FKiT1o=
 github.com/foomo/gofuncy v0.5.0 h1:XPVva+7I1GAtnTtN6CvjUd2jb7SFjKEfi3esdlhUZto=
 github.com/foomo/gofuncy v0.5.0/go.mod h1:6Di3sqNg6I3wfe6GyGm9jMwdx81vg9o9Z+jWkBeGltw=
 github.com/foomo/gostandards v0.3.0 h1:Ev88Tdu0+52UH/d0l2KcAWx542A13o42d++LSTG0DC4=
