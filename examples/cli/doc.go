@@ -4,11 +4,12 @@
 // The command is selected by the first argument, else the KEEL_COMMAND
 // environment variable, else the default command "server":
 //
-//	go run ./examples/cli help
+//	go run ./examples/cli --help
 //	go run ./examples/cli                # server
-//	go run ./examples/cli sidecar
-//	go run ./examples/cli init-container
-//	KEEL_COMMAND=pre-upgrade go run ./examples/cli
+//	go run ./examples/cli sidecar --addr localhost:8082
+//	go run ./examples/cli init
+//	KEEL_COMMAND=migrate go run ./examples/cli
+//	go run ./examples/cli completion zsh # shell completion
 //
 // Kubernetes, all containers use the same image:
 //
@@ -16,7 +17,7 @@
 //	  initContainers:
 //	    - name: init
 //	      image: my/app
-//	      args: [init-container]
+//	      args: [init]
 //	    - name: proxy
 //	      image: my/app
 //	      args: [sidecar]
@@ -27,17 +28,18 @@
 //	    - name: app
 //	      image: my/app # no args: default command "server"
 //
-// Helm hook Job, the hook name doubles as command:
+// Helm hook Job, the command is named after what it does, the annotation
+// decides when it runs:
 //
 //	metadata:
 //	  annotations:
-//	    helm.sh/hook: pre-upgrade
+//	    helm.sh/hook: pre-install,pre-upgrade
 //	spec:
 //	  template:
 //	    spec:
 //	      restartPolicy: Never
 //	      containers:
-//	        - name: pre-upgrade
+//	        - name: migrate
 //	          image: my/app
-//	          args: [pre-upgrade]
+//	          args: [migrate]
 package main
