@@ -2,6 +2,7 @@ package keel_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"sync/atomic"
@@ -43,6 +44,43 @@ func (c *testCloser) Close(ctx context.Context) error {
 	}
 
 	return c.err
+}
+
+// testConn is a fake connection closer.
+type testConn struct {
+	closed atomic.Bool
+}
+
+func (c *testConn) Close() {
+	c.closed.Store(true)
+}
+
+// testConnService is a [keel.Service] that uses conn like a subscription: its
+// Close fails if conn is already closed, and Start returns that error.
+type testConnService struct {
+	conn *testConn
+	stop chan error
+}
+
+func newTestConnService(conn *testConn) *testConnService {
+	return &testConnService{conn: conn, stop: make(chan error, 1)}
+}
+
+func (s *testConnService) Name() string { return "conn-service" }
+
+func (s *testConnService) Start(_ context.Context) error {
+	return <-s.stop
+}
+
+func (s *testConnService) Close(_ context.Context) error {
+	var err error
+	if s.conn.closed.Load() {
+		err = errors.New("connection closed")
+	}
+
+	s.stop <- err
+
+	return err
 }
 
 type httpResult struct {
