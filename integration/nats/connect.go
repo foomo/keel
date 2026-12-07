@@ -23,8 +23,14 @@ import (
 // The connection reconnects indefinitely every 2s (with jitter) and pings
 // every 20s. These options and the lifecycle handlers are appended after opts
 // and therefore take precedence over them. Disconnects, reconnects and async
-// errors are recorded with the meter of s, and the connection is registered
-// as a closer on s.
+// errors are recorded with the meter of s. A final closer is registered on s
+// (see [keel.Server.AddFinalCloser]), so the connection is closed after the
+// services that use it. It drains the connection: messages being handled are
+// finished and pending publishes are flushed before the connection closes,
+// bounded by the shutdown context (the graceful period). If the connection is
+// reconnecting at shutdown, it is closed at once and buffered publishes are
+// dropped. Do not register the returned connection as a closer yourself: it
+// would be closed before the services that use it.
 func Connect(s keel.Runtime, rawURL string, opts ...nats.Option) (*nats.Conn, error) {
 	l := s.Logger().Named("nats")
 	m := s.Meter()
@@ -142,7 +148,7 @@ func Connect(s keel.Runtime, rawURL string, opts ...nats.Option) (*nats.Conn, er
 	// a disconnect, so seed the last connected server synchronously.
 	serverURL(conn)
 
-	s.AddCloser(conn)
+	s.AddFinalCloser(&drainer{conn: conn})
 
 	return conn, nil
 }

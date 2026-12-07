@@ -60,6 +60,7 @@ type Job struct {
 	gracefulPeriod  time.Duration
 	timeout         time.Duration
 	syncClosers     []any
+	finalClosers    []any
 	ctx             context.Context
 	l               *zap.Logger
 	c               *viper.Viper
@@ -153,11 +154,36 @@ func (j *Job) AddCloser(closer any) {
 		return
 	}
 
-	if slices.Contains(j.syncClosers, closer) {
+	if slices.Contains(j.syncClosers, closer) || slices.Contains(j.finalClosers, closer) {
 		return
 	}
 
 	j.syncClosers = append(j.syncClosers, closer)
+}
+
+// AddFinalCloser registers closer to be called during job finalization after
+// all closers added with [Job.AddCloser]. Unlike those, final closers are
+// called in reverse registration order, like deferred calls. Values that do
+// not satisfy [IsCloser] are ignored with a warning; adding the same closer
+// twice is a no-op. It is not safe for concurrent use.
+func (j *Job) AddFinalCloser(closer any) {
+	if !IsCloser(closer) {
+		j.l.Warn("unable to add closer", log.Attribute(keelsemconv.KeelCloserType(closer)))
+		return
+	}
+
+	if slices.Contains(j.syncClosers, closer) || slices.Contains(j.finalClosers, closer) {
+		return
+	}
+
+	j.finalClosers = append(j.finalClosers, closer)
+}
+
+// AddFinalClosers calls [Job.AddFinalCloser] for each of closers.
+func (j *Job) AddFinalClosers(closers ...any) {
+	for _, closer := range closers {
+		j.AddFinalCloser(closer)
+	}
 }
 
 // AddClosers calls [Job.AddCloser] for each of closers.
@@ -294,7 +320,11 @@ func (j *Job) finalize() {
 		}
 	}
 
-	closers := append(slices.Clone(j.syncClosers), j.traceProvider, j.meterProvider, j.loggerProvider)
+	// closers in registration order, then final closers in reverse
+	// registration order, then the telemetry providers
+	finalClosers := slices.Clone(j.finalClosers)
+	slices.Reverse(finalClosers)
+	closers := slices.Concat(j.syncClosers, finalClosers, []any{j.traceProvider, j.meterProvider, j.loggerProvider})
 	closeAll(ctx, j.l, closers)
 
 	j.l.Info("keel job finalize: complete")

@@ -27,6 +27,11 @@ type Runtime interface {
 	AddCloser(closer any)
 	// AddClosers registers the given closers to be called on shutdown/finalization.
 	AddClosers(closers ...any)
+	// AddFinalCloser registers a closer to be called after all other closers,
+	// in reverse registration order.
+	AddFinalCloser(closer any)
+	// AddFinalClosers registers the given closers as final closers.
+	AddFinalClosers(closers ...any)
 }
 
 var (

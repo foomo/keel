@@ -60,6 +60,7 @@ type Server struct {
 	gracefulPeriod   time.Duration
 	running          atomic.Bool
 	syncClosers      []any
+	syncFinalClosers []any
 	syncClosersLock  sync.RWMutex
 	syncReadmers     []interfaces.Readmer
 	syncReadmersLock sync.RWMutex
@@ -122,8 +123,11 @@ func NewServer(opts ...Option) *Server {
 				log.Attribute(keelsemconv.KeelGracefulPeriod(inst.gracefulPeriod)),
 			)
 
-			// append internal closers
-			closers := append(inst.closers(), inst.traceProvider, inst.meterProvider, inst.loggerProvider)
+			// closers in registration order, then final closers in reverse
+			// registration order, then the internal telemetry providers
+			finalClosers := slices.Clone(inst.finalClosers())
+			slices.Reverse(finalClosers)
+			closers := slices.Concat(inst.closers(), finalClosers, []any{inst.traceProvider, inst.meterProvider, inst.loggerProvider})
 
 			inst.l.Info("keel closer closed: closers")
 
@@ -253,18 +257,28 @@ func (s *Server) AddServices(services ...Service) {
 }
 
 // AddCloser registers closer to be called on graceful shutdown. Closers are
-// called in registration order. A warning is logged if closer does not satisfy
-// [IsCloser]; adding the same closer twice is a no-op.
+// called in registration order. Values that do not satisfy [IsCloser] are
+// ignored with a warning; adding the same closer twice is a no-op.
 func (s *Server) AddCloser(closer any) {
-	if !IsCloser(closer) {
-		s.l.Warn("unable to add closer", log.Attribute(keelsemconv.KeelCloserType(closer)))
-	}
+	s.addCloser(closer, false)
+}
 
-	if slices.Contains(s.closers(), closer) {
-		return
-	}
+// AddFinalCloser registers closer to be called on graceful shutdown after all
+// closers added with [Server.AddCloser], services included. Unlike those, final
+// closers are called in reverse registration order, like deferred calls, so a
+// resource is closed before the resources it was built on. Use it for
+// connections and clients that services depend on. Values that do not satisfy
+// [IsCloser] are ignored with a warning; adding the same closer twice is a
+// no-op.
+func (s *Server) AddFinalCloser(closer any) {
+	s.addCloser(closer, true)
+}
 
-	s.addClosers(closer)
+// AddFinalClosers calls [Server.AddFinalCloser] for each of closers.
+func (s *Server) AddFinalClosers(closers ...any) {
+	for _, closer := range closers {
+		s.AddFinalCloser(closer)
+	}
 }
 
 // AddClosers calls [Server.AddCloser] for each of closers.
@@ -383,11 +397,33 @@ func (s *Server) closers() []any {
 	return s.syncClosers
 }
 
-func (s *Server) addClosers(v ...any) {
+func (s *Server) finalClosers() []any {
+	s.syncClosersLock.RLock()
+	defer s.syncClosersLock.RUnlock()
+
+	return s.syncFinalClosers
+}
+
+// addCloser checks and appends under one lock, so concurrent calls cannot add
+// the same closer twice.
+func (s *Server) addCloser(closer any, final bool) {
+	if !IsCloser(closer) {
+		s.l.Warn("unable to add closer", log.Attribute(keelsemconv.KeelCloserType(closer)))
+		return
+	}
+
 	s.syncClosersLock.Lock()
 	defer s.syncClosersLock.Unlock()
 
-	s.syncClosers = append(s.syncClosers, v...)
+	if slices.Contains(s.syncClosers, closer) || slices.Contains(s.syncFinalClosers, closer) {
+		return
+	}
+
+	if final {
+		s.syncFinalClosers = append(s.syncFinalClosers, closer)
+	} else {
+		s.syncClosers = append(s.syncClosers, closer)
+	}
 }
 
 func (s *Server) readmers() []interfaces.Readmer {
@@ -450,7 +486,7 @@ func (s *Server) startService(services ...Service) {
 
 func (s *Server) readmeCloser() string {
 	md := &markdown.Markdown{}
-	closers := s.closers()
+	closers := slices.Concat(s.closers(), s.finalClosers())
 
 	rows := make([][]string, 0, len(closers))
 	for _, value := range closers {

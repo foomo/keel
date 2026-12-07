@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // shutdownSignal is only registered by the signal trigger, so sending it does not
@@ -394,6 +395,62 @@ func TestServerShutdownClosers(t *testing.T) {
 	for _, name := range []string{"first", "failing", "last"} {
 		require.Equal(t, name, receive(t, calls, "closer was not called").name)
 	}
+}
+
+// TestServerShutdownFinalClosers asserts final closers run after all other
+// closers, in reverse registration order.
+func TestServerShutdownFinalClosers(t *testing.T) {
+	t.Parallel()
+
+	calls := make(chan closerCall, 4)
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zaptest.NewLogger(t)),
+	)
+	svr.AddFinalCloser(&testCloser{name: "final 1", calls: calls})
+	svr.AddCloser(&testCloser{name: "a", calls: calls})
+	svr.AddFinalCloser(&testCloser{name: "final 2", calls: calls})
+	svr.AddCloser(&testCloser{name: "b", calls: calls})
+
+	done := startServer(t, svr)
+
+	svr.ShutdownCancel()()
+	receive(t, done, "server did not stop")
+
+	for _, name := range []string{"a", "b", "final 2", "final 1"} {
+		require.Equal(t, name, receive(t, calls, "closer was not called").name)
+	}
+}
+
+// TestServerShutdownServiceBeforeConnection asserts a connection registered as
+// a final closer is closed after a service that uses it, although it was
+// registered first, so the shutdown is not reported as a failure.
+func TestServerShutdownServiceBeforeConnection(t *testing.T) {
+	t.Parallel()
+
+	core, logs := observer.New(zap.InfoLevel)
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zap.New(core)),
+	)
+
+	conn := &testConn{}
+	svr.AddFinalCloser(conn)
+	svr.AddService(newTestConnService(conn))
+
+	done := startServer(t, svr)
+
+	svr.ShutdownCancel()()
+	receive(t, done, "server did not stop")
+
+	require.True(t, conn.closed.Load(), "connection must be closed")
+	// logged synchronously by the shutdown, unlike "keel server failed", which
+	// depends on whether the service or the shutdown returns first
+	require.Equal(t, 0, logs.FilterMessage("keel closer failed").Len())
+	require.Equal(t, 0, logs.FilterMessage("keel server failed").Len())
+	require.Equal(t, 1, logs.FilterMessage("keel server stopped").Len())
 }
 
 // TestServerGracefulPeriodExceeded asserts the graceful period bounds the

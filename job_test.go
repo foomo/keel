@@ -118,6 +118,26 @@ func TestJob_FinalizeAfterContextCancel(t *testing.T) {
 	require.True(t, call.hasDeadline, "closer context must be bounded by the graceful period")
 }
 
+// TestJob_FinalizeFinalClosers asserts final closers run after all other
+// closers, in reverse registration order.
+func TestJob_FinalizeFinalClosers(t *testing.T) {
+	t.Parallel()
+
+	calls := make(chan closerCall, 4)
+
+	j := keel.NewJob(keel.JobWithLogger(zaptest.NewLogger(t)))
+	j.AddFinalCloser(&testCloser{name: "final 1", calls: calls})
+	j.AddCloser(&testCloser{name: "a", calls: calls})
+	j.AddFinalCloser(&testCloser{name: "final 2", calls: calls})
+	j.AddCloser(&testCloser{name: "b", calls: calls})
+
+	require.NoError(t, j.RunE())
+
+	for _, name := range []string{"a", "b", "final 2", "final 1"} {
+		require.Equal(t, name, receive(t, calls, "closer was not called").name)
+	}
+}
+
 func TestJob_FinalizeRunsClosersAndPushersOnError(t *testing.T) {
 	t.Parallel()
 
