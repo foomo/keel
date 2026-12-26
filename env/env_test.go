@@ -89,3 +89,16 @@ func TestTypeOf(t *testing.T) {
 	assert.Equal(t, "string", env.TypeOf("TEST_ENV_STRING"))
 	assert.Equal(t, "int", env.TypeOf("TEST_ENV_INT"))
 }
+
+func TestGetIntSlice(t *testing.T) {
+	fallback := []int{9}
+
+	assert.Equal(t, fallback, env.GetIntSlice("TEST_INT_SLICE_UNSET", fallback))
+
+	t.Setenv("TEST_INT_SLICE", "1,2")
+	assert.Equal(t, []int{1, 2}, env.GetIntSlice("TEST_INT_SLICE", fallback))
+	assert.Equal(t, []int{1, 2}, env.MustGetGetIntSlice("TEST_INT_SLICE"))
+
+	t.Setenv("TEST_INT_SLICE", "1,x")
+	assert.Equal(t, fallback, env.GetIntSlice("TEST_INT_SLICE", fallback))
+}
