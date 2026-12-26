@@ -2,6 +2,7 @@ package jwt
 
 import (
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/pkg/errors"
 )
 
 type (
@@ -66,8 +67,14 @@ func New(key Key, opts ...Option) *JWT {
 
 // GetSignedToken returns claims as a token signed with RS256 using the
 // private part of [JWT.Key], with the "kid" header set to its ID. It
-// returns an error if signing fails, e.g. when no private key is set.
+// returns an error if signing fails, wrapping [jwt.ErrInvalidKey] if no
+// private key is set.
 func (j *JWT) GetSignedToken(claims jwt.Claims) (string, error) {
+	// a nil private key passes the type check of the signing method and panics
+	if j.Key.Private == nil {
+		return "", errors.Wrap(jwt.ErrInvalidKey, "missing private key")
+	}
+
 	// create token
 	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
 	token.Header["kid"] = j.Key.ID
