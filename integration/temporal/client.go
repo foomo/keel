@@ -88,9 +88,12 @@ func DefaultClientOptions() ClientOptions {
 //
 // If a namespace to register is set, it is registered when it does not exist
 // and otherwise updated with the requested settings; an error is returned if
-// the namespace is not in the registered state. If OpenTelemetry is enabled,
-// a tracing interceptor and a metrics handler using the keel telemetry
-// providers are installed.
+// the existing namespace is not in the registered state. The server may take
+// a few seconds to make a registered namespace visible, so the first calls on
+// the returned client can still fail with a namespace not found error.
+//
+// If OpenTelemetry is enabled, a tracing interceptor and a metrics handler
+// using the keel telemetry providers are installed.
 func NewClient(ctx context.Context, endpoint string, opts ...ClientOption) (client.Client, error) {
 	o := DefaultClientOptions()
 
@@ -122,13 +125,9 @@ func NewClient(ctx context.Context, endpoint string, opts ...ClientOption) (clie
 			}
 		} else if err != nil {
 			return nil, errors.Wrap(err, "failed to retrieve temporal namespace info")
-		}
-
-		if ns.GetNamespaceInfo().GetState() != enums.NAMESPACE_STATE_REGISTERED { //nolint:nosnakecase
+		} else if ns.GetNamespaceInfo().GetState() != enums.NAMESPACE_STATE_REGISTERED { //nolint:nosnakecase
 			return nil, errors.New("Could not register namespace due to existing state: " + ns.GetNamespaceInfo().GetState().String())
-		}
-
-		if err := nsc.Update(ctx, &workflowservice.UpdateNamespaceRequest{
+		} else if err := nsc.Update(ctx, &workflowservice.UpdateNamespaceRequest{
 			Namespace: o.RegisterNamespace.Namespace,
 			UpdateInfo: &namespace.UpdateNamespaceInfo{
 				Description: o.RegisterNamespace.Description,
