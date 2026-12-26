@@ -4,6 +4,8 @@
 minimum_release_age = "7d"
 
 [tools]
+# https://mise-tools.jdx.dev/tools/go
+go = "1.27.5"
 # https://mise-tools.jdx.dev/tools/actionlint
 actionlint = "1.7.12"
 # https://mise-tools.jdx.dev/tools/golangci-lint
