@@ -14,6 +14,7 @@ import (
 // resource.
 type DistributedRWLock struct {
 	client       *mongolock.Client
+	purger       mongolock.Purger
 	resourceName string
 	sharedTTL    uint
 	exclusiveTTL uint
@@ -36,8 +37,11 @@ func NewDistributedRWLock(persistor *Persistor, cfg DistributedRWLockConfig) (*D
 		return nil, fmt.Errorf("distributedreadwritelock: collection: %w", err)
 	}
 
+	client := mongolock.NewClient(col.Col())
+
 	return &DistributedRWLock{
-		client:       mongolock.NewClient(col.Col()),
+		client:       client,
+		purger:       mongolock.NewPurger(client),
 		resourceName: cfg.ResourceName,
 		sharedTTL:    uint(cfg.SharedTTL.Seconds()),
 		exclusiveTTL: uint(cfg.ExclusiveTTL.Seconds()),
@@ -53,9 +57,20 @@ func (l *DistributedRWLock) CreateIndexes(ctx context.Context) error {
 
 // AcquireShared takes a shared lock. It returns (false, nil) when the exclusive
 // lock is held — the caller should reject the request — and (true, nil) on
-// success. Multiple shared holders are allowed concurrently.
+// success. Multiple shared holders are allowed concurrently, each with its own
+// lockID. If blocked, it removes expired locks from the collection and tries
+// once more.
 func (l *DistributedRWLock) AcquireShared(ctx context.Context, lockID string) (bool, error) {
-	err := l.client.SLock(ctx, l.resourceName, lockID, mongolock.LockDetails{TTL: l.sharedTTL}, -1)
+	details := mongolock.LockDetails{TTL: l.sharedTTL}
+
+	err := l.client.SLock(ctx, l.resourceName, lockID, details, -1)
+	if errors.Is(err, mongolock.ErrAlreadyLocked) {
+		if err := l.purge(ctx); err != nil {
+			return false, err
+		}
+
+		err = l.client.SLock(ctx, l.resourceName, lockID, details, -1)
+	}
 
 	switch {
 	case err == nil:
@@ -69,7 +84,8 @@ func (l *DistributedRWLock) AcquireShared(ctx context.Context, lockID string) (b
 
 // AcquireExclusive takes the exclusive lock. It retries every DrainWait for up
 // to DrainTimeout to let in-flight shared locks drain, then returns
-// (false, nil) if still blocked so the caller skips this round. It returns
+// (false, nil) if still blocked so the caller skips this round. While blocked,
+// it removes expired locks from the collection before each retry. It returns
 // ctx.Err() if ctx is done while waiting.
 func (l *DistributedRWLock) AcquireExclusive(ctx context.Context, lockID string) (bool, error) {
 	deadline := time.Now().Add(l.drainTimeout)
@@ -88,6 +104,10 @@ func (l *DistributedRWLock) AcquireExclusive(ctx context.Context, lockID string)
 			return false, nil
 		}
 
+		if err := l.purge(ctx); err != nil {
+			return false, err
+		}
+
 		select {
 		case <-ctx.Done():
 			return false, ctx.Err()
@@ -100,6 +120,17 @@ func (l *DistributedRWLock) AcquireExclusive(ctx context.Context, lockID string)
 func (l *DistributedRWLock) Release(ctx context.Context, lockID string) error {
 	if _, err := l.client.Unlock(ctx, lockID); err != nil {
 		return fmt.Errorf("distributedreadwritelock: unlock: %w", err)
+	}
+
+	return nil
+}
+
+// purge removes expired locks from the collection. The lock client does not
+// ignore them by itself: an expired shared lock blocks exclusive locks and an
+// expired exclusive lock blocks shared ones.
+func (l *DistributedRWLock) purge(ctx context.Context) error {
+	if _, err := l.purger.Purge(ctx); err != nil {
+		return fmt.Errorf("distributedreadwritelock: purge: %w", err)
 	}
 
 	return nil

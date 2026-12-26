@@ -27,11 +27,15 @@ type DistributedRWLockConfig struct {
 	CollectionName string
 	// ResourceName is the single resource shared and exclusive holders contend on.
 	ResourceName string
-	// ExclusiveTTL auto-releases the exclusive lock if its holder crashes; it must
-	// exceed the holder's run timeout. Defaults to 15m.
+	// ExclusiveTTL is the lifetime of an exclusive lock whose holder crashes. An
+	// expired lock is removed by the next acquire it blocks, even if its holder
+	// is still running, so it must exceed the holder's run timeout. Defaults to
+	// 15m.
 	ExclusiveTTL time.Duration
-	// SharedTTL auto-releases a shared lock if its holder dies mid-flight.
-	// Defaults to 10m.
+	// SharedTTL is the lifetime of a shared lock whose holder dies mid-flight. An
+	// expired lock is removed by the next acquire it blocks, even if its holder
+	// is still running, so it must exceed the holder's longest run. Defaults to
+	// 10m.
 	SharedTTL time.Duration
 	// DrainWait is the retry interval while AcquireExclusive waits for in-flight
 	// shared holders to drain. Defaults to 1s.
