@@ -131,6 +131,40 @@ func TestGZip(t *testing.T) {
 	}
 }
 
+func TestGZipWithLevel(t *testing.T) {
+	t.Parallel()
+
+	l := zaptest.NewLogger(t)
+
+	// send returns the size of the request body received at the given level
+	send := func(level int) int {
+		var size int
+
+		rt := roundtripware.NewRoundTripper(l, roundtripware.RoundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			body, err := io.ReadAll(r.Body)
+			size = len(body)
+
+			return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody}, err
+		}), roundtripware.GZip(roundtripware.GZipWithLevel(level)))
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://localhost", strings.NewReader(gzipPayload1024))
+		require.NoError(t, err)
+
+		resp, err := rt.RoundTrip(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+
+		return size
+	}
+
+	assert.Greater(t, send(gzip.NoCompression), len(gzipPayload1024))
+	assert.Less(t, send(gzip.BestCompression), len(gzipPayload1024))
+
+	assert.Panics(t, func() {
+		roundtripware.GZip(roundtripware.GZipWithLevel(42))
+	})
+}
+
 func gunzipString(body []byte) ([]byte, error) {
 	gr, err := gzip.NewReader(bytes.NewReader(body))
 	if err != nil {

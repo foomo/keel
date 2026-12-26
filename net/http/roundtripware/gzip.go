@@ -50,7 +50,8 @@ func GZipWithMinSize(v int) GZipOption {
 
 // GZip returns a RoundTripware that gzip-compresses request bodies whose
 // Content-Length is at least MinSize and that are not already gzip encoded,
-// and transparently decompresses gzip responses.
+// and transparently decompresses gzip responses. It panics if the compression
+// level is invalid.
 func GZip(opts ...GZipOption) RoundTripware {
 	o := DefaultGZipOptions
 
@@ -60,10 +61,16 @@ func GZip(opts ...GZipOption) RoundTripware {
 		}
 	}
 
+	if _, err := gzip.NewWriterLevel(nil, o.CompressionLevel); err != nil {
+		panic(err)
+	}
+
 	return func(l *zap.Logger, next Handler) Handler {
 		pool := sync.Pool{
 			New: func() any {
-				return gzip.NewWriter(nil)
+				// the level is validated above
+				w, _ := gzip.NewWriterLevel(nil, o.CompressionLevel)
+				return w
 			},
 		}
 		wrapper := gzhttp.Transport(RoundTripperFunc(next))
