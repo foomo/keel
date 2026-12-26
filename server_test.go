@@ -16,6 +16,7 @@ import (
 
 	testingx "github.com/foomo/go/testing"
 	"github.com/foomo/keel"
+	"github.com/foomo/keel/interfaces"
 	"github.com/foomo/keel/service"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -421,6 +422,43 @@ func TestServerShutdownFinalClosers(t *testing.T) {
 	for _, name := range []string{"a", "b", "final 2", "final 1"} {
 		require.Equal(t, name, receive(t, calls, "closer was not called").name)
 	}
+}
+
+// TestServerFuncValues asserts func values, which cannot be compared, can be
+// registered more than once, while the same pointer is registered only once.
+func TestServerFuncValues(t *testing.T) {
+	t.Parallel()
+
+	calls := make(chan string, 6)
+	closer := func(name string) interfaces.CloserFunc {
+		return func(context.Context) error {
+			calls <- name
+			return nil
+		}
+	}
+	noop := keel.ServiceFunc(func(context.Context) error { return nil })
+	pointer := &testCloser{name: "pointer", calls: make(chan closerCall, 2)}
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zaptest.NewLogger(t)),
+		keel.WithInitService(noop),
+		keel.WithInitService(noop),
+	)
+	svr.AddServices(noop, noop)
+	svr.AddClosers(closer("a"), closer("b"), pointer, pointer)
+	svr.AddFinalClosers(closer("final 1"), closer("final 2"))
+
+	done := startServer(t, svr)
+
+	svr.ShutdownCancel()()
+	receive(t, done, "server did not stop")
+
+	for _, name := range []string{"a", "b", "final 2", "final 1"} {
+		require.Equal(t, name, receive(t, calls, "closer was not called"))
+	}
+
+	require.Len(t, pointer.calls, 1)
 }
 
 // TestServerShutdownServiceBeforeConnection asserts a connection registered as

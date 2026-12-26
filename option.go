@@ -3,7 +3,6 @@ package keel
 import (
 	"context"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/foomo/keel/service"
@@ -405,10 +404,11 @@ func WithHTTPReadmeService(enabled bool) Option {
 }
 
 // WithInitService registers service as an init service, started in [NewServer].
-// Nil and already registered services are ignored.
+// Nil and already registered services are ignored, except for func values such
+// as [ServiceFunc], which cannot be compared and are always registered.
 func WithInitService(service Service) Option {
 	return func(inst *Server) {
-		if service == nil || slices.Contains(inst.initServices, service) {
+		if service == nil || contains(inst.initServices, service) {
 			return
 		}
 

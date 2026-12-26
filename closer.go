@@ -2,6 +2,8 @@ package keel
 
 import (
 	"context"
+	"reflect"
+	"slices"
 
 	"github.com/foomo/keel/interfaces"
 	"github.com/foomo/keel/log"
@@ -90,4 +92,10 @@ func IsCloser(v any) bool {
 	default:
 		return false
 	}
+}
+
+// contains reports whether s holds v. Values that cannot be compared, such as
+// funcs, are never considered equal.
+func contains[T comparable](s []T, v T) bool {
+	return reflect.ValueOf(v).Comparable() && slices.Contains(s, v)
 }
