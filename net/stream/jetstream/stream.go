@@ -366,10 +366,16 @@ func (s *Stream) connect() error {
 func (s *Stream) initNatsOptions() {
 	natsOpts := append([]nats.Option{
 		nats.ErrorHandler(func(conn *nats.Conn, subscription *nats.Subscription, err error) {
-			log.WithError(s.l, err).Error("nats error",
-				log.Attribute(semconv.MessagingDestinationName(subscription.Queue)),
-				log.Attribute(semconv.MessagingDestinationSubscriptionName(subscription.Subject)),
-			)
+			l := log.WithError(s.l, err)
+			// subscription is nil for connection-level errors
+			if subscription != nil {
+				l = log.WithAttributes(l,
+					semconv.MessagingDestinationName(subscription.Queue),
+					semconv.MessagingDestinationSubscriptionName(subscription.Subject),
+				)
+			}
+
+			l.Error("nats error")
 		}),
 		nats.ClosedHandler(func(conn *nats.Conn) {
 			if err := conn.LastError(); err != nil {
