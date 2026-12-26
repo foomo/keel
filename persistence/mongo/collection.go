@@ -275,13 +275,15 @@ func (c *Collection) Upsert(ctx context.Context, id string, entity Entity) error
 
 	if v, ok := entity.(EntityWithVersion); ok {
 		currentVersion := v.GetVersion()
+		if currentVersion == 0 {
+			// insert the new document, which increments the version
+			return c.Insert(ctx, entity)
+		}
+
 		// increment version
 		v.IncreaseVersion()
 
-		if currentVersion == 0 {
-			// insert the new document
-			return c.Insert(ctx, entity)
-		} else if err := c.collection.FindOneAndUpdate(
+		if err := c.collection.FindOneAndUpdate(
 			ctx,
 			bson.D{bson.E{Key: "id", Value: id}, bson.E{Key: "version", Value: currentVersion}},
 			bson.D{bson.E{Key: "$set", Value: entity}},
