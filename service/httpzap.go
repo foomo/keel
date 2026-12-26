@@ -43,7 +43,7 @@ func NewHTTPZap(l *zap.Logger, name, addr, path string) *HTTP {
 			current := log.AtomicLevel().Level()
 			disableCaller := log.IsDisableCaller()
 			disableStacktrace := log.IsDisableStacktrace()
-			_ = enc.Encode(payload{
+			_ = enc.Encode(payload{ //nolint:errchkjson
 				Level:             &current,
 				DisableCaller:     &disableCaller,
 				DisableStacktrace: &disableStacktrace,
@@ -65,7 +65,7 @@ func NewHTTPZap(l *zap.Logger, name, addr, path string) *HTTP {
 			}(); errmess != "" {
 				w.WriteHeader(http.StatusBadRequest)
 
-				_ = enc.Encode(errorResponse{Error: errmess})
+				_ = enc.Encode(errorResponse{Error: errmess}) //nolint:errchkjson
 
 				return
 			}
@@ -78,7 +78,7 @@ func NewHTTPZap(l *zap.Logger, name, addr, path string) *HTTP {
 				if err := log.SetDisableCaller(*req.DisableCaller); err != nil {
 					w.WriteHeader(http.StatusInternalServerError)
 
-					_ = enc.Encode(errorResponse{Error: err.Error()})
+					_ = enc.Encode(errorResponse{Error: err.Error()}) //nolint:errchkjson
 
 					return
 				}
@@ -88,7 +88,7 @@ func NewHTTPZap(l *zap.Logger, name, addr, path string) *HTTP {
 				if err := log.SetDisableStacktrace(*req.DisableStacktrace); err != nil {
 					w.WriteHeader(http.StatusInternalServerError)
 
-					_ = enc.Encode(errorResponse{Error: err.Error()})
+					_ = enc.Encode(errorResponse{Error: err.Error()}) //nolint:errchkjson
 
 					return
 				}
@@ -97,7 +97,7 @@ func NewHTTPZap(l *zap.Logger, name, addr, path string) *HTTP {
 			current := log.AtomicLevel().Level()
 			disableCaller := log.IsDisableCaller()
 			disableStacktrace := log.IsDisableStacktrace()
-			_ = enc.Encode(payload{
+			_ = enc.Encode(payload{ //nolint:errchkjson
 				Level:             &current,
 				DisableCaller:     &disableCaller,
 				DisableStacktrace: &disableStacktrace,
@@ -105,7 +105,7 @@ func NewHTTPZap(l *zap.Logger, name, addr, path string) *HTTP {
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 
-			_ = enc.Encode(errorResponse{
+			_ = enc.Encode(errorResponse{ //nolint:errchkjson
 				Error: "Only GET and PUT are supported.",
 			})
 		}
