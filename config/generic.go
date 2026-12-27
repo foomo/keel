@@ -71,6 +71,9 @@ func WatchChan[T comparable](ctx context.Context, fn func() T, ch chan T) {
 //
 //nolint:forcetypeassert
 func getTyped[T Supported](c *viper.Viper, key string) T {
+	mu.RLock()
+	defer mu.RUnlock()
+
 	c = ensure(c)
 
 	var zero T

@@ -24,4 +24,10 @@
 // [Watch] and [WatchChan] (and their typed variants) poll a getter every
 // second and report changes, which is useful together with remote providers
 // added through [WithRemoteConfig].
+//
+// # Concurrency
+//
+// A *viper.Viper is not safe for concurrent use. The functions of this package
+// share a lock, so they can be used while values change. Use [Set] and
+// [AllSettings] instead of calling the methods of the instance directly.
 package config

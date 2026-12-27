@@ -16,6 +16,9 @@ func Readme() string {
 		remoteRows [][]string
 	)
 
+	mu.RLock()
+	defer mu.RUnlock()
+
 	c := Config()
 	md := &markdown.Markdown{}
 
@@ -29,7 +32,7 @@ func Readme() string {
 
 			configRows = append(configRows, []string{
 				markdown.Code(key),
-				markdown.Code(TypeOf(key)),
+				markdown.Code(types[key]),
 				"",
 				markdown.Code(fmt.Sprintf("%v", fallback)),
 			})
@@ -38,7 +41,7 @@ func Readme() string {
 		for _, key := range requiredKeys {
 			configRows = append(configRows, []string{
 				markdown.Code(key),
-				markdown.Code(TypeOf(key)),
+				markdown.Code(types[key]),
 				markdown.Code("true"),
 				"",
 			})

@@ -26,7 +26,7 @@ func main() {
 	svr.AddServices(
 		service.NewHTTP(l, "demo", "localhost:8080",
 			http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				c.Set("service.enabled", !enabled())
+				config.Set(c, "service.enabled", !enabled())
 				w.WriteHeader(http.StatusOK)
 				_, _ = w.Write([]byte("OK"))
 			}),
