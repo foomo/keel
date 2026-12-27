@@ -42,7 +42,7 @@
             "minLength": 1
           },
           "type": "array",
-          "description": "Roles granted access. Empty or omitted means \"no positive constraint\" — useful for deny-only rules."
+          "description": "Roles granted access. Empty or omitted admits every caller that hits no denyRoles entry, including unauthenticated ones."
         },
         "denyRoles": {
           "items": {
