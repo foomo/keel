@@ -82,7 +82,7 @@ test.bench:
 ## Run security audit
 audit:
 	@echo "〉security audit"
-	@govulncheck -tags=safe work
+	@osv-scanner scan source --no-call-analysis=all --config=.osv-scanner.toml -r .
 
 ### Dependencies
 

@@ -1,0 +1,5 @@
+# https://google.github.io/osv-scanner/configuration/
+[[IgnoredVulns]]
+id = "GO-2026-5932"
+effectiveUntil = 2027-06-30
+reason = "openpgp is linked through github.com/spf13/viper/remote, but only runs with a secret keyring, which keel never sets."

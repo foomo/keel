@@ -20,6 +20,9 @@ tmp/
 ## Mise
 !.mise.toml
 
+## OSV-Scanner
+!.osv-scanner.toml
+
 ## Lefthook
 !.lefthook.yaml
 
