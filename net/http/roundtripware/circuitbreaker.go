@@ -125,11 +125,11 @@ func CircuitBreakerWithIsSuccessful(
 	}
 }
 
-// CircuitBreaker returns a RoundTripware which wraps all the following RoundTripwares and the Handler with a circuit
-// breaker. It rejects requests with [ErrCircuitBreaker] once the breaker trips and logs state changes.
+// CircuitBreaker returns a RoundTripware that wraps the parent transport and all RoundTripwares listed before it with a
+// circuit breaker. It rejects requests with [ErrCircuitBreaker] once the breaker trips and logs state changes.
 //
-// It is strongly advised to add this RoundTripware before the metric RoundTripware (if both are used), as the
-// execution time measurements will otherwise be falsified.
+// List it after [Retry], so that a request counts once with all its attempts and is rejected immediately while the
+// breaker is open. Listed before [Retry], every attempt counts and rejected attempts are retried.
 func CircuitBreaker(set *CircuitBreakerSettings, opts ...CircuitBreakerOption) RoundTripware {
 	// intitialize the options
 	o := NewDefaultCircuitBreakerOptions()
