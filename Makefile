@@ -70,12 +70,6 @@ test.race:
 	@echo "〉go test with -race"
 	@GO_TEST_TAGS=-skip go test -tags=safe -shuffle=on -coverprofile=coverage.out -race work
 
-.PHONY: test.update
-## Run tests with -update
-test.update:
-	@echo "〉go test with -update"
-	@GO_TEST_TAGS=-skip go test -tags=safe --shuffle=on coverprofile=coverage.out -update work
-
 .PHONY: test.bench
 ## Run tests with -bench
 test.bench:
