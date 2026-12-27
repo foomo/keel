@@ -3,6 +3,7 @@ package keel
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
@@ -47,7 +48,9 @@ const (
 
 // Server runs a set of [Service] values until a shutdown signal is received and
 // then shuts them down gracefully. Create it with [NewServer]; the zero value is
-// not usable. Registration methods are safe for concurrent use.
+// not usable. Register services, probes and closers before calling [Server.Run].
+// Init services run from [NewServer] on, so probes can be added while health
+// checks are served.
 type Server struct {
 	services        []Service
 	initServices    []Service
@@ -215,7 +218,8 @@ func (s *Server) ShutdownCancel() context.CancelFunc {
 
 // AddService registers v to be started by [Server.Run], as an always probe and
 // as a closer. Adding the same service twice is a no-op, except for func
-// values such as [ServiceFunc], which cannot be compared.
+// values such as [ServiceFunc], which cannot be compared. It must be called
+// before [Server.Run] and is not safe for concurrent use.
 func (s *Server) AddService(v Service) {
 	if !contains(s.services, v) {
 		s.services = append(s.services, v)
@@ -443,11 +447,12 @@ func (s *Server) addReadmers(v ...interfaces.Readmer) {
 	s.syncReadmers = append(s.syncReadmers, v...)
 }
 
+// probes returns a copy, so it can be read while probes are being added.
 func (s *Server) probes() map[healthz.Type][]any {
 	s.syncProbesLock.RLock()
 	defer s.syncProbesLock.RUnlock()
 
-	return s.syncProbes
+	return maps.Clone(s.syncProbes)
 }
 
 func (s *Server) addProbes(typ healthz.Type, v ...any) {
