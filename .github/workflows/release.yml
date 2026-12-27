@@ -47,4 +47,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create submodule tags
-        run: make tag.submodules TAG=${{ github.event.inputs.tag || github.ref_name }}
+        run: make tag.submodules
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
