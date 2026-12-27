@@ -294,10 +294,11 @@ func MustGetStringMapStringSlice(c *viper.Viper, key string) func() map[string][
 	return locked(c.GetStringMapStringSlice, key)
 }
 
-// GetStruct decodes fallback (using "yaml" struct tags) into defaults below
-// key, merges them into c and returns a function that decodes the current
-// value at key into v. A nil c selects the global instance. It returns an
-// error if fallback cannot be decoded or merged.
+// GetStruct registers the fields of fallback (using "yaml" struct tags) as
+// defaults below key on c and returns a function that decodes the current value
+// at key into v, converting values such as numbers from environment variables. A
+// nil c selects the global instance. It returns an error if fallback cannot be
+// decoded.
 func GetStruct(c *viper.Viper, key string, fallback any) (func(v any) error, error) {
 	c = ensure(c)
 
@@ -307,34 +308,21 @@ func GetStruct(c *viper.Viper, key string, fallback any) (func(v any) error, err
 		return nil, err
 	}
 
-	// prefix key
-	configMap := make(map[string]any, len(decoded))
-	for s, i := range decoded {
-		configMap[key+"."+s] = i
-	}
-
 	mu.Lock()
 	defer mu.Unlock()
 
-	if err := c.MergeConfigMap(configMap); err != nil {
-		return nil, err
+	for name, value := range decoded {
+		c.SetDefault(key+"."+name, value)
 	}
 
 	return func(v any) error {
 		mu.RLock()
 		defer mu.RUnlock()
 
-		var cfg map[string]any
-		if err := c.Unmarshal(&cfg); err != nil {
-			return err
-		}
-
-		for keyPart := range strings.SplitSeq(key, ".") {
-			if cfgPart, ok := cfg[keyPart]; ok {
-				if o, ok := cfgPart.(map[string]any); ok {
-					cfg = o
-				}
-			}
+		cfg := c.AllSettings()
+		// viper keys are lower case
+		for keyPart := range strings.SplitSeq(strings.ToLower(key), ".") {
+			cfg, _ = cfg[keyPart].(map[string]any)
 		}
 
 		return decode(cfg, v)
@@ -421,11 +409,13 @@ func must(c *viper.Viper, key, typeof string) {
 	}
 }
 
-// decode converts input into output using mapstructure with "yaml" tags.
+// decode converts input into output using mapstructure with "yaml" tags and weak
+// type conversion.
 func decode(input, output any) error {
 	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
-		TagName: "yaml",
-		Result:  output,
+		TagName:          "yaml",
+		Result:           output,
+		WeaklyTypedInput: true,
 	})
 	if err != nil {
 		return err
