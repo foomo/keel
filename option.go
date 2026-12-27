@@ -67,9 +67,11 @@ func WithShutdownSignals(shutdownSignals ...os.Signal) Option {
 	}
 }
 
-// WithGracefulPeriod sets the time budget for closing resources on graceful
-// shutdown. It should match the pod's terminationGracePeriodSeconds. Defaults
-// to KEEL_GRACEFUL_PERIOD seconds, or 30 seconds.
+// WithGracefulPeriod sets the time budget shared by all closers on graceful
+// shutdown. Only closers that accept a context can be stopped when it expires;
+// others are waited for, so prefer closers with a context. It should match the
+// pod's terminationGracePeriodSeconds. Defaults to KEEL_GRACEFUL_PERIOD seconds,
+// or 30 seconds.
 func WithGracefulPeriod(gracefulPeriod time.Duration) Option {
 	return func(inst *Server) {
 		inst.gracefulPeriod = gracefulPeriod

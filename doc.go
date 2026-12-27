@@ -35,9 +35,10 @@
 // [Server.Run] blocks until a shutdown signal (SIGINT and SIGTERM by default,
 // see [WithShutdownSignals]) is received, [Server.ShutdownCancel] is called,
 // or a service fails. The server then reports not ready, and calls every
-// registered closer followed by the trace, meter and logger providers, all
-// bounded by the graceful period (KEEL_GRACEFUL_PERIOD seconds, default 30,
-// see [WithGracefulPeriod]). A closer is any value implementing one of the
+// registered closer followed by the trace, meter and logger providers. They
+// share the graceful period (KEEL_GRACEFUL_PERIOD seconds, default 30, see
+// [WithGracefulPeriod]), which only bounds closers that accept a context; others
+// are waited for. A closer is any value implementing one of the
 // Close, Shutdown, Stop or Unsubscribe shapes declared in
 // [github.com/foomo/keel/interfaces]; see [IsCloser]. Services are
 // registered as closers automatically.
