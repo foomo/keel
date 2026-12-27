@@ -21,16 +21,19 @@ jobs:
       # https://github.com/actions/checkout/releases
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # https://github.com/actions/cache/releases
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum', '.mise.toml') }}
+          restore-keys: |
+            go-${{ runner.os }}-
+
       # https://github.com/jdx/mise-action/releases
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-
-      # https://github.com/actions/setup-go/releases
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          check-latest: true
-          go-version-file: 'go.mod'
-
-      - uses: ./.github/actions/cache-golangci-lint
 
       - name: Run tidy
         run: make tidy && git diff --exit-code
