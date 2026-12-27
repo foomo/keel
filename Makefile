@@ -38,7 +38,7 @@ go.work:
 
 .PHONY: check
 ## Run lint & tests
-check: tidy generate lint.fix test audit
+check: tidy actionlint generate lint.fix test audit
 
 .PHONY: lint
 ## Run linter
@@ -62,13 +62,13 @@ generate:
 ## Run tests
 test:
 	@echo "〉go test"
-	@GO_TEST_TAGS=-skip go test -tags=safe -shuffle=on -coverprofile=coverage.out work
+	@GO_TEST_TAGS=-skip gotestsum -- -tags=safe -shuffle=on -coverprofile=coverage.out work
 
 .PHONY: test.race
 ## Run tests with -race
 test.race:
 	@echo "〉go test with -race"
-	@GO_TEST_TAGS=-skip go test -tags=safe -shuffle=on -coverprofile=coverage.out -race work
+	@GO_TEST_TAGS=-skip gotestsum -- -tags=safe -shuffle=on -coverprofile=coverage.out -race work
 
 .PHONY: test.bench
 ## Run tests with -bench
@@ -141,9 +141,9 @@ godocs:
 ### Utils
 
 .PHONY: actionlint
-## Run actionlint
+## Lint GitHub Actions files with arbitre
 actionlint:
-	@actionlint
+	@arbitre
 
 .PHONY: help
 # https://patorjk.com/software/taag/#p=display&f=Future+Smooth&t=keel&x=none&v=4&h=4&w=80&we=false
