@@ -535,3 +535,64 @@ func TestCircuitBreakerHalfOpenWithoutResult(t *testing.T) {
 		})
 	}
 }
+
+// TestCircuitBreakerBrokenResponse asserts responses whose body cannot be read count
+// as failures, unless the callback ignores the error.
+func TestCircuitBreakerBrokenResponse(t *testing.T) {
+	t.Parallel()
+
+	const attempts = 5
+
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// announce more than is sent, so the server drops the connection
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte("partial"))
+	}))
+	defer svr.Close()
+
+	for name, tt := range map[string]struct {
+		result func(err error) error
+		want   error
+	}{
+		"failure": {
+			result: func(err error) error { return err },
+			want:   roundtripware.ErrCircuitBreaker,
+		},
+		"ignored": {
+			result: func(error) error { return roundtripware.ErrIgnoreSuccessfulness },
+			want:   io.ErrUnexpectedEOF,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := keelhttp.NewInternalHTTPClient(keelhttp.HTTPClientWithRoundTripware(zaptest.NewLogger(t),
+				roundtripware.CircuitBreaker(
+					&roundtripware.CircuitBreakerSettings{
+						Timeout:     time.Minute,
+						ReadyToTrip: func(counts gobreaker.Counts) bool { return counts.ConsecutiveFailures >= attempts },
+					},
+					roundtripware.CircuitBreakerWithIsSuccessful(func(err error, _ *http.Request, _ *http.Response) error {
+						return tt.result(err)
+					}, false, true),
+				),
+			))
+
+			do := func() error {
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, svr.URL, nil)
+				require.NoError(t, err)
+
+				resp, err := client.Do(req)
+				if resp != nil {
+					require.NoError(t, resp.Body.Close())
+				}
+
+				return err
+			}
+
+			for range attempts {
+				require.ErrorIs(t, do(), io.ErrUnexpectedEOF)
+			}
+
+			require.ErrorIs(t, do(), tt.want)
+		})
+	}
+}

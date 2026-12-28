@@ -63,7 +63,7 @@ type CircuitBreakerOptions struct {
 
 	// IsSuccessful decides whether a request counts as success (nil error) or
 	// failure. It receives copies of the request and response. The response is
-	// nil if the request failed.
+	// nil if the request failed or its body could not be copied.
 	IsSuccessful func(err error, req *http.Request, resp *http.Response) error
 	// CopyReqBody reports whether the request body is copied for IsSuccessful.
 	CopyReqBody bool
@@ -228,7 +228,10 @@ func CircuitBreaker(set *CircuitBreakerSettings, opts ...CircuitBreakerOption) R
 				respCopy, errCopy = copyResponse(resp, o.CopyRespBody)
 				if errCopy != nil {
 					log.WithError(l, errCopy).Error("unable to copy response")
-					return nil, errCopy
+
+					_ = resp.Body.Close()
+					// a broken response counts like a failed request
+					resp, err = nil, errCopy
 				} else if o.CopyRespBody && respCopy.Body != nil {
 					// make sure the body is closed again - since it is a NopCloser it does not make a difference though
 					defer respCopy.Body.Close()
