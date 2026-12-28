@@ -63,8 +63,9 @@ func WithReconnectFailedHandler(v func(error)) Option {
 }
 
 // WithReconnectTimeout sets the delay between reconnect attempts after a
-// disconnect error. The first attempt is made without delay. Defaults to 15
-// seconds.
+// disconnect error. The first attempt is made without delay. Defaults to
+// [nats.DefaultReconnectWait]. With 5 seconds or more, a single failed attempt can
+// lose non-durable subscriptions, see [New].
 func WithReconnectTimeout(v time.Duration) Option {
 	return func(o *Stream) {
 		o.reconnectTimeout = v
@@ -73,7 +74,7 @@ func WithReconnectTimeout(v time.Duration) Option {
 
 // WithReconnectMaxRetries sets the number of reconnect attempts per server after
 // a disconnect error. Zero disables reconnecting, a negative value means no
-// limit. Defaults to 10.
+// limit. Defaults to [nats.DefaultMaxReconnect].
 func WithReconnectMaxRetries(v int) Option {
 	return func(o *Stream) {
 		o.reconnectMaxRetries = v
@@ -152,8 +153,14 @@ func SubscriberWithUnmarshal(unmarshal UnmarshalFn) SubscriberOption {
 // New connects to the NATS server at addr and returns a [Stream] named
 // name. If a config is set via [WithConfig], the stream is created or
 // updated, also after a reconnect. On a disconnect error the connection is
-// restored according to the reconnect options; its subscriptions are kept. It
-// returns an error if the initial connect fails.
+// restored according to the reconnect options. It returns an error if the initial
+// connect fails.
+//
+// Subscriptions continue after a reconnect as long as the server still has their
+// consumer. It deletes the consumer of a non-durable subscription after about 5
+// seconds without a connection; the subscription then stays silent without an
+// error. Use [nats.Durable], or a longer [nats.InactiveThreshold], for
+// subscriptions that must survive longer interruptions.
 func New(l *zap.Logger, name, addr string, opts ...Option) (*Stream, error) {
 	stream := &Stream{
 		l: log.WithAttributes(l,
@@ -164,8 +171,8 @@ func New(l *zap.Logger, name, addr string, opts ...Option) (*Stream, error) {
 		addr: addr,
 
 		// default reconnect settings
-		reconnectMaxRetries: 10,
-		reconnectTimeout:    15 * time.Second,
+		reconnectMaxRetries: nats.DefaultMaxReconnect,
+		reconnectTimeout:    nats.DefaultReconnectWait,
 		reconnectFailedHandler: func(e error) {
 			panic(e)
 		},

@@ -2,8 +2,10 @@ package jetstream_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,8 +40,8 @@ func startNATS(t *testing.T, port int) (*server.Server, int) {
 	return srv, addr.Port
 }
 
-// TestStream_reconnect asserts a stream keeps a single connection and working
-// subscriptions if the server restarts without its data.
+// TestStream_reconnect asserts a stream keeps a single connection and can publish
+// if the server restarts without its data.
 func TestStream_reconnect(t *testing.T) {
 	t.Parallel()
 
@@ -69,6 +71,77 @@ func TestStream_reconnect(t *testing.T) {
 
 	stream.Close()
 	assert.Eventually(t, func() bool { return srv.NumClients() == 0 }, 5*time.Second, 10*time.Millisecond)
+}
+
+// flakyDialer dials like [net.Dialer] while up and closes its connections on the
+// way down.
+type flakyDialer struct {
+	mu   sync.Mutex
+	down bool
+	conn net.Conn
+}
+
+func (d *flakyDialer) Dial(network, address string) (net.Conn, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.down {
+		return nil, errors.New("network is down")
+	}
+
+	conn, err := net.Dial(network, address) //nolint:noctx // signature of nats.CustomDialer
+	d.conn = conn
+
+	return conn, err
+}
+
+func (d *flakyDialer) setDown(down bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	d.down = down
+	if down {
+		_ = d.conn.Close()
+	}
+}
+
+// TestStream_reconnectSubscription asserts the default reconnect settings restore
+// the connection before the server deletes the consumer of a non-durable
+// subscription.
+func TestStream_reconnectSubscription(t *testing.T) {
+	t.Parallel()
+
+	_, port := startNATS(t, server.RANDOM_PORT)
+	dialer := &flakyDialer{}
+
+	stream, err := jetstream.New(zap.NewNop(), "test", fmt.Sprintf("nats://127.0.0.1:%d", port),
+		jetstream.WithConfig(&nats.StreamConfig{Subjects: []string{"demo"}}),
+		jetstream.WithNatsOptions(nats.SetCustomDialer(dialer)),
+	)
+	require.NoError(t, err)
+
+	defer stream.Close()
+
+	received := make(chan struct{}, 1)
+
+	_, err = stream.JS().Subscribe("demo", func(*nats.Msg) { received <- struct{}{} })
+	require.NoError(t, err)
+
+	// longer than the immediate first attempt
+	dialer.setDown(true)
+	time.Sleep(time.Second)
+	dialer.setDown(false)
+
+	require.Eventually(t, stream.Conn().IsConnected, 20*time.Second, 10*time.Millisecond)
+
+	_, err = stream.Publisher("demo").PublishMsg("test")
+	require.NoError(t, err)
+
+	select {
+	case <-received:
+	case <-time.After(5 * time.Second):
+		t.Fatal("subscription must receive messages after a short network break")
+	}
 }
 
 // TestStream_reconnectFailed asserts the handler is called once all reconnect
