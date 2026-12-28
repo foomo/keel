@@ -1,0 +1,32 @@
+name: OSV-Scanner Scheduled Scan
+
+on:
+  schedule:
+    - cron: "30 12 * * 1"
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    permissions:
+      # Required to upload the SARIF file, see https://github.com/github/codeql-action/issues/2117
+      actions: read
+      contents: read
+      # Required to publish the results to the security tab
+      security-events: write
+    # https://github.com/google/osv-scanner-action/releases
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+    with:
+      # Keep in sync with the audit target of the Makefile
+      scan-args: |-
+        --no-call-analysis=all
+        --config=.osv-scanner.toml
+        --recursive
+        ./

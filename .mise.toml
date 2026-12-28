@@ -4,15 +4,21 @@
 minimum_release_age = "7d"
 
 [tools]
-# https://mise-tools.jdx.dev/tools/actionlint
-actionlint = "1.7.12"
+# https://mise-tools.jdx.dev/tools/go
+go = "1.27.5"
+# https://mise-tools.jdx.dev/tools/arbitre
+arbitre = "3.1.0"
+# https://mise-tools.jdx.dev/tools/shellcheck
+shellcheck = "0.12.0"
 # https://mise-tools.jdx.dev/tools/golangci-lint
 golangci-lint = "2.16.0"
 # https://mise-tools.jdx.dev/tools/lefthook
 lefthook = "2.3.3"
+# https://mise-tools.jdx.dev/tools/gotestsum
+gotestsum = "1.13.0"
 # https://mise-tools.jdx.dev/tools/goreleaser
 goreleaser = "2.20.6"
+# https://mise-tools.jdx.dev/tools/osv-scanner
+osv-scanner = "2.8.0"
 # https://github.com/oligot/go-mod-upgrade/releases
 "github:oligot/go-mod-upgrade" = "0.13.0"
-# https://github.com/golang/vuln/tags
-"go:golang.org/x/vuln/cmd/govulncheck" = "1.11.0"

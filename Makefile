@@ -3,7 +3,7 @@
 
 # --- Config -----------------------------------------------------------------
 
-GOMODS=$(shell find . -type f -name go.mod)
+GOMODS=$(shell find . -type f -name go.mod -not -path './.*')
 # Newline hack for error output
 define br
 
@@ -32,13 +32,13 @@ endif
 # Ensure go.work file
 go.work:
 	@echo "〉initializing go work"
-	@go work init && go work use -r . && go work sync
+	@go work init && go work use $(dir $(GOMODS)) && go work sync
 
 ### Tasks
 
 .PHONY: check
 ## Run lint & tests
-check: tidy generate lint.fix test audit
+check: tidy actionlint generate lint.fix test audit
 
 .PHONY: lint
 ## Run linter
@@ -62,19 +62,13 @@ generate:
 ## Run tests
 test:
 	@echo "〉go test"
-	@GO_TEST_TAGS=-skip go test -tags=safe -shuffle=on -coverprofile=coverage.out work
+	@GO_TEST_TAGS=-skip gotestsum -- -tags=safe -shuffle=on -coverprofile=coverage.out work
 
 .PHONY: test.race
 ## Run tests with -race
 test.race:
 	@echo "〉go test with -race"
-	@GO_TEST_TAGS=-skip go test -tags=safe -shuffle=on -coverprofile=coverage.out -race work
-
-.PHONY: test.update
-## Run tests with -update
-test.update:
-	@echo "〉go test with -update"
-	@GO_TEST_TAGS=-skip go test -tags=safe --shuffle=on coverprofile=coverage.out -update work
+	@GO_TEST_TAGS=-skip gotestsum -- -tags=safe -shuffle=on -coverprofile=coverage.out -race work
 
 .PHONY: test.bench
 ## Run tests with -bench
@@ -88,7 +82,7 @@ test.bench:
 ## Run security audit
 audit:
 	@echo "〉security audit"
-	@govulncheck -tags=safe work
+	@osv-scanner scan source --no-call-analysis=all --config=.osv-scanner.toml -r .
 
 ### Dependencies
 
@@ -97,7 +91,7 @@ audit:
 tidy:
 	@echo "〉go mod tidy"
 	@$(foreach mod,$(GOMODS), (cd $(dir $(mod)) && echo "📂 $(dir $(mod))" && go mod tidy) &&) true
-	@go work use -r . && go work sync
+	@go work use $(dir $(GOMODS)) && go work sync
 
 .PHONY: outdated
 ## Show outdated direct dependencies
@@ -117,10 +111,10 @@ upgrade:
 .PHONY: tag.submodules
 ## Create tags for submodules TAG=1.0.0
 tag.submodules:
-	@echo "$(TAG)" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$$' || { echo "❌ TAG must be vX.Y.Z format"; exit 1; }
-	@git rev-parse "$(TAG)" >/dev/null 2>&1 || { echo "❌ Tag $(TAG) does not exist"; exit 1; }
+	@echo "$$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$' || { echo "❌ TAG must be vX.Y.Z or vX.Y.Z-suffix format"; exit 1; }
+	@git rev-parse "$$TAG" >/dev/null 2>&1 || { echo "❌ Tag $$TAG does not exist"; exit 1; }
 	@echo "🔖 Creating submodule tags..."
-	@find . -type f -name 'go.mod' -mindepth 2 -not -path './vendor/*' -exec sh -c 'dir=$$(dirname {} | sed "s|^\./||"); tag="$$dir/$(TAG)"; git rev-parse "$$tag" >/dev/null 2>&1 || { echo "🔖 $$tag"; git tag "$$tag"; }' \;
+	@find . -type f -name 'go.mod' -mindepth 2 -not -path './vendor/*' -not -path './.*' -exec sh -c 'dir=$$(dirname {} | sed "s|^\./||"); tag="$$dir/$$TAG"; git rev-parse "$$tag" >/dev/null 2>&1 || { echo "🔖 $$tag"; git tag "$$tag"; }' \;
 	@echo "🔖 Pushing tags..."
 	@git push origin --tags
 
@@ -147,9 +141,9 @@ godocs:
 ### Utils
 
 .PHONY: actionlint
-## Run actionlint
+## Lint GitHub Actions files with arbitre
 actionlint:
-	@actionlint
+	@arbitre
 
 .PHONY: help
 # https://patorjk.com/software/taag/#p=display&f=Future+Smooth&t=keel&x=none&v=4&h=4&w=80&we=false
