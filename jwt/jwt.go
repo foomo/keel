@@ -21,7 +21,8 @@ type (
 )
 
 // WithKeyFun sets the key function used to verify tokens. Defaults to
-// [DefaultKeyFunc] over the current and deprecated keys.
+// [DefaultKeyFunc] over the current and deprecated keys. The JWT middleware answers
+// errors of v with 401 Unauthorized by default, like an invalid token.
 func WithKeyFun(v jwt.Keyfunc) Option {
 	return func(o *JWT) {
 		o.KeyFunc = v
