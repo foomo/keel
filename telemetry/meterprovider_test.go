@@ -1,11 +1,14 @@
 package telemetry_test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/foomo/keel/telemetry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/stdout/stdoutmetric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
@@ -40,4 +43,36 @@ func TestLatencyViews(t *testing.T) {
 	}
 
 	assert.Equal(t, 3, seen)
+}
+
+// TestNewStdOutMeterProvider_writer asserts a writer passed as an option is used
+// with and without pretty printing.
+//
+//nolint:paralleltest // replaces the global meter provider
+func TestNewStdOutMeterProvider_writer(t *testing.T) {
+	for _, pretty := range []string{"true", "false"} {
+		t.Run("pretty print "+pretty, func(t *testing.T) {
+			t.Setenv("OTEL_EXPORTER_STDOUT_PRETTY_PRINT", pretty)
+
+			previous := otel.GetMeterProvider()
+
+			t.Cleanup(func() { otel.SetMeterProvider(previous) })
+
+			var buf bytes.Buffer
+
+			provider, err := telemetry.NewStdOutMeterProvider(t.Context(), stdoutmetric.WithWriter(&buf))
+			require.NoError(t, err)
+
+			counter, err := provider.Meter("test").Int64Counter("orders")
+			require.NoError(t, err)
+			counter.Add(t.Context(), 1)
+
+			// flushes the metrics
+			sdkProvider, ok := provider.(*sdkmetric.MeterProvider)
+			require.True(t, ok)
+			require.NoError(t, sdkProvider.Shutdown(t.Context()))
+
+			assert.Contains(t, buf.String(), "orders")
+		})
+	}
 }
