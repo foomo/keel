@@ -24,9 +24,15 @@ func newConsul(t *testing.T, last int64) string {
 
 	var index atomic.Int64
 
+	done := make(chan struct{})
+
 	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Has("index") && index.Load() >= last {
-			<-r.Context().Done()
+			select {
+			case <-r.Context().Done():
+			case <-done:
+			}
+
 			return
 		}
 
@@ -38,6 +44,8 @@ func newConsul(t *testing.T, last int64) string {
 	}))
 
 	t.Cleanup(func() {
+		// the client may reconnect at any time, and Close waits for its requests
+		close(done)
 		svr.CloseClientConnections()
 		svr.Close()
 	})
