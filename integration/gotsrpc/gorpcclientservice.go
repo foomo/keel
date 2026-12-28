@@ -2,39 +2,44 @@ package gotsrpc
 
 import (
 	"context"
+	"sync"
 )
 
 // GoRPCClientService runs a [GoRPCClient] for the lifetime of a service.
 type GoRPCClientService struct {
 	client GoRPCClient
-	cancel context.CancelFunc
+	done   chan struct{}
+	once   sync.Once
 }
 
 // NewGoRPCClientService returns a service wrapping client.
 func NewGoRPCClientService(client GoRPCClient) *GoRPCClientService {
 	return &GoRPCClientService{
 		client: client,
+		done:   make(chan struct{}),
 	}
 }
 
 // Start starts the client and blocks until ctx is canceled or [GoRPCClientService.Close]
-// is called, then stops the client and returns the context error.
+// is called, then stops the client and returns nil.
 func (s *GoRPCClientService) Start(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-	s.cancel = cancel
 	s.client.Start()
-	<-ctx.Done()
+
+	select {
+	case <-ctx.Done():
+	case <-s.done:
+	}
+
 	s.client.Stop()
 
-	return ctx.Err()
+	return nil
 }
 
-// Close unblocks a running [GoRPCClientService.Start]. It always returns nil.
+// Close stops the service. A [GoRPCClientService.Start] called afterwards returns at once, so
+// the service cannot be restarted. It always returns nil and may be called more
+// than once.
 func (s *GoRPCClientService) Close(ctx context.Context) error {
-	if s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
-	}
+	s.once.Do(func() { close(s.done) })
 
 	return nil
 }

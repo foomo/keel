@@ -14,7 +14,7 @@ type logger struct {
 
 // NewLogger returns a Temporal SDK logger that writes to l. Key-value pairs
 // are converted to zap fields with lower-cased keys, and zap fields are passed
-// through unchanged.
+// through unchanged. It panics if l is nil.
 func NewLogger(l *zap.Logger) *logger {
 	return &logger{
 		l: l.WithOptions(zap.AddCallerSkip(3)),
