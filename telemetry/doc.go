@@ -31,6 +31,7 @@
 //   - OTEL_EXPORTER_STDOUT_PRETTY_PRINT, OTEL_EXPORTER_STDOUT_TIMESTAMPS:
 //     console exporter formatting, both default to true.
 //   - OTEL_PROFILE_*: optional profile types of [NewProfiler].
+//   - PYROSCOPE_ADHOC_SERVER_ADDRESS: server [NewProfiler] uploads profiles to.
 //
 // # Spans and logs
 //
