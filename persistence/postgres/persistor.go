@@ -3,6 +3,7 @@ package keelpostgres
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/lib/pq"
 	"github.com/pkg/errors"
@@ -56,6 +57,7 @@ func DefaultOptions() Options {
 // string dns, verifies the connection with a ping and, if configured via
 // [WithInit], executes the init statement. It returns an error if the
 // connection string is invalid, the ping fails, or the init statement fails.
+// Syntax errors in dns are reported without details, as it may hold credentials.
 func New(ctx context.Context, dns string, opts ...Option) (*Persistor, error) {
 	// urlExample := "postgres://username:password@localhost:5432/database_name"
 	o := DefaultOptions()
@@ -64,7 +66,10 @@ func New(ctx context.Context, dns string, opts ...Option) (*Persistor, error) {
 	}
 
 	connector, err := pq.NewConnector(dns)
-	if err != nil {
+	if err != nil && !strings.HasPrefix(err.Error(), "pq: ") {
+		// syntax errors quote parts of dns, which may hold credentials
+		return nil, errors.New("failed to parse connection string: special characters in the password must be escaped")
+	} else if err != nil {
 		return nil, err
 	}
 
