@@ -94,3 +94,25 @@ func TestWithRemoteConfig(t *testing.T) {
 	close(done)
 	wg.Wait()
 }
+
+// TestWithRemoteConfig_second asserts a second source is rejected, as viper would
+// ignore it, and that the first one is kept.
+func TestWithRemoteConfig_second(t *testing.T) {
+	c := viper.New()
+	c.SetConfigType("yaml")
+
+	require.NoError(t, config.WithRemoteConfig(c, "consul", newConsul(t, 1), "test"))
+	require.ErrorContains(t, config.WithRemoteConfig(c, "consul", newConsul(t, 1), "test"), "only one")
+	assert.Equal(t, 1, config.GetInt(c, "foo", 0)())
+}
+
+// TestWithRemoteConfig_unavailable asserts the reason is reported if the source
+// cannot be reached, and that another source can be added afterwards.
+func TestWithRemoteConfig_unavailable(t *testing.T) {
+	c := viper.New()
+	c.SetConfigType("yaml")
+
+	require.ErrorContains(t, config.WithRemoteConfig(c, "consul", "127.0.0.1:1", "test"), "connection refused")
+	require.NoError(t, config.WithRemoteConfig(c, "consul", newConsul(t, 1), "test"))
+	assert.Equal(t, 1, config.GetInt(c, "foo", 0)())
+}

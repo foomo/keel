@@ -13,6 +13,9 @@ import (
 // remotes records every remote provider added through [WithRemoteConfig].
 var remotes []remoteProvider
 
+// remoteConfigs holds the instances with a source added by [WithRemoteConfig].
+var remoteConfigs = map[*viper.Viper]bool{}
+
 // remote serves the sources watched by [WithRemoteConfig] to viper.
 var remote = &remoteFactory{remoteSource: viper.RemoteConfig}
 
@@ -63,26 +66,37 @@ func (f *remoteFactory) Get(rp viper.RemoteProvider) (io.Reader, error) {
 
 // WithRemoteConfig adds a remote provider (e.g. "etcd3", "consul") at
 // endpoint and path to c, reads it and starts watching it for changes. It
-// returns an error if any of these steps fail.
+// returns an error if any of these steps fail, or if c already has a remote
+// provider: viper only uses the first one.
 //
 // Changes are safe for concurrent use with the functions of this package, but
 // not with calling methods on c directly.
 func WithRemoteConfig(c *viper.Viper, provider, endpoint string, path string) error {
 	rp := remoteProvider{provider: provider, endpoint: endpoint, path: path}
 
-	if err := addRemote(c, rp); err != nil {
+	if hasRemote(c) {
+		return errors.New("only one remote config source is supported")
+	}
+
+	// check the provider before c is changed
+	if err := viper.New().AddRemoteProvider(provider, endpoint, path); err != nil {
 		return err
 	}
 
-	// request the value before taking the lock; on failure viper falls back to
-	// the sources added before
-	if r, err := remote.remoteSource.Get(rp); err == nil {
-		if value, err := io.ReadAll(r); err == nil {
-			remote.received.Store(rp, value)
-		}
+	// request the value before taking the lock
+	r, err := remote.remoteSource.Get(rp)
+	if err != nil {
+		return errors.Wrap(err, "failed to request remote config")
 	}
 
-	if err := readRemote(c); err != nil {
+	value, err := io.ReadAll(r)
+	if err != nil {
+		return errors.Wrap(err, "failed to request remote config")
+	}
+
+	remote.received.Store(rp, value)
+
+	if err := addRemote(c, rp); err != nil {
 		return errors.Wrap(err, "failed to read remote config")
 	}
 
@@ -106,7 +120,15 @@ func WithRemoteConfig(c *viper.Viper, provider, endpoint string, path string) er
 	return nil
 }
 
-// addRemote adds rp to c.
+// hasRemote reports whether a remote provider was added to c.
+func hasRemote(c *viper.Viper) bool {
+	mu.RLock()
+	defer mu.RUnlock()
+
+	return remoteConfigs[c]
+}
+
+// addRemote adds rp to c and reads its last received value.
 func addRemote(c *viper.Viper, rp remoteProvider) error {
 	mu.Lock()
 	defer mu.Unlock()
@@ -115,7 +137,12 @@ func addRemote(c *viper.Viper, rp remoteProvider) error {
 		return err
 	}
 
+	if err := c.ReadRemoteConfig(); err != nil {
+		return err
+	}
+
 	remotes = append(remotes, rp)
+	remoteConfigs[c] = true
 
 	return nil
 }
