@@ -18,15 +18,13 @@ import (
 // Server is a lightweight test counterpart of the keel server that starts and
 // closes [Service] instances within a test. Create one with [NewServer].
 type Server struct {
-	services      []Service
-	serviceMap    map[string]Service
-	ctx           context.Context
-	meter         metric.Meter
-	meterProvider metric.MeterProvider
-	tracer        trace.Tracer
-	traceProvider trace.TracerProvider
-	l             *zap.Logger
-	c             *viper.Viper
+	services   []Service
+	serviceMap map[string]Service
+	ctx        context.Context
+	meter      metric.Meter
+	tracer     trace.Tracer
+	l          *zap.Logger
+	c          *viper.Viper
 }
 
 // NewServer returns a [Server] using the context of tb, a no-op logger, the
@@ -36,13 +34,11 @@ func NewServer(tb testing.TB, opts ...Option) *Server {
 	tb.Helper()
 
 	inst := &Server{
-		ctx:           tb.Context(),
-		l:             zap.NewNop(),
-		c:             config.Config(),
-		meter:         telemetry.Meter(),
-		tracer:        telemetry.Tracer(),
-		meterProvider: telemetry.MeterProvider(),
-		traceProvider: telemetry.TracerProvider(),
+		ctx:    tb.Context(),
+		l:      zap.NewNop(),
+		c:      config.Config(),
+		meter:  telemetry.Meter(),
+		tracer: telemetry.Tracer(),
 	}
 
 	for _, opt := range opts {
