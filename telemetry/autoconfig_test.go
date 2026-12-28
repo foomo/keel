@@ -27,6 +27,37 @@ func TestOTLPProtocol(t *testing.T) {
 	})
 }
 
+// TestFromEnv_empty asserts empty variables are treated as unset, as required
+// by the OpenTelemetry specification.
+func TestFromEnv_empty(t *testing.T) {
+	t.Run("exporter", func(t *testing.T) {
+		t.Setenv("OTEL_TRACES_EXPORTER", "")
+		t.Setenv("OTEL_METRICS_EXPORTER", "")
+		t.Setenv("OTEL_LOGS_EXPORTER", "")
+
+		tp, err := telemetry.NewTraceProviderFromEnv(t.Context())
+		require.NoError(t, err)
+		assert.Nil(t, tp)
+
+		mp, err := telemetry.NewMeterProviderFromEnv(t.Context())
+		require.NoError(t, err)
+		assert.Nil(t, mp)
+
+		lp, err := telemetry.NewLoggerProviderFromEnv(t.Context())
+		require.NoError(t, err)
+		assert.Nil(t, lp)
+	})
+
+	t.Run("protocol", func(t *testing.T) {
+		t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "")
+		assert.Equal(t, "http/protobuf", telemetry.OTLPProtocol("traces"))
+
+		t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")
+		t.Setenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "")
+		assert.Equal(t, "grpc", telemetry.OTLPProtocol("traces"))
+	})
+}
+
 func TestNewTraceProviderFromEnv(t *testing.T) {
 	t.Run("none by default", func(t *testing.T) {
 		tp, err := telemetry.NewTraceProviderFromEnv(context.Background())
