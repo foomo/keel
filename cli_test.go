@@ -1,6 +1,8 @@
 package keel_test
 
 import (
+	"bytes"
+	"fmt"
 	"io"
 	"testing"
 
@@ -9,6 +11,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func ExampleNewCLI() {
+	c := keel.NewCLI()
+
+	c.AddServer(func(_ *cobra.Command, _ []string) error {
+		fmt.Println("serving")
+		return nil
+	})
+	c.Add("migrate", "Migrate the database", func(_ *cobra.Command, _ []string) error {
+		fmt.Println("migrating")
+		return nil
+	})
+
+	_ = c.Execute([]string{"migrate"})
+	_ = c.Execute([]string{"server"})
+	// Output:
+	// migrating
+	// serving
+}
 
 func newTestCLI(ran *string, opts ...keel.CLIOption) *keel.CLI {
 	record := func(name string) keel.RunFunc {
@@ -92,6 +113,23 @@ func TestCLI_Execute_missingCommand(t *testing.T) {
 	})
 
 	require.Error(t, c.Execute(nil))
+}
+
+func TestCLI_Execute_version(t *testing.T) {
+	t.Setenv("KEEL_COMMAND", "")
+
+	var (
+		ran string
+		out bytes.Buffer
+	)
+
+	c := newTestCLI(&ran)
+	c.Root().Version = "1.2.3"
+	c.Root().SetOut(&out)
+
+	require.NoError(t, c.Execute([]string{"--version"}))
+	assert.Contains(t, out.String(), "1.2.3")
+	assert.Empty(t, ran)
 }
 
 func TestCLI_AddCommand_duplicate(t *testing.T) {
