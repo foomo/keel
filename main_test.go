@@ -7,5 +7,8 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	goleak.VerifyTestMain(m)
+	goleak.VerifyTestMain(m,
+		// the watcher only notices Close after its one second sleep
+		goleak.IgnoreAnyFunction("github.com/foomo/keel.(*ServiceEnabler).watch.func1"),
+	)
 }
