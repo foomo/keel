@@ -63,7 +63,9 @@ func WithContext(ctx context.Context) Option {
 }
 
 // WithShutdownSignals sets the signals that trigger graceful shutdown. Defaults
-// to SIGINT and SIGTERM. Without arguments every signal triggers it.
+// to SIGINT and SIGTERM. Do not pass an empty list: every signal then triggers
+// it, including SIGURG, which the Go runtime sends to its own process, so the
+// server stops at a random time.
 func WithShutdownSignals(shutdownSignals ...os.Signal) Option {
 	return func(inst *Server) {
 		inst.shutdownSignals = shutdownSignals

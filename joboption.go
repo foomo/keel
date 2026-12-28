@@ -67,7 +67,9 @@ func JobWithContext(ctx context.Context) JobOption {
 }
 
 // JobWithShutdownSignals sets the signals that interrupt the job. Defaults to
-// SIGINT and SIGTERM. Without arguments every signal interrupts it.
+// SIGINT and SIGTERM. Do not pass an empty list: every signal then interrupts
+// it, including SIGURG, which the Go runtime sends to its own process, so the
+// job stops at a random time.
 func JobWithShutdownSignals(shutdownSignals ...os.Signal) JobOption {
 	return func(inst *Job) {
 		inst.shutdownSignals = shutdownSignals
