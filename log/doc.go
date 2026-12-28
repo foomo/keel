@@ -3,7 +3,8 @@
 //
 // On initialization the package installs a zap global logger configured from
 // the LOG_LEVEL (default "info") and LOG_FORMAT ("json" or "console", default
-// "json") environment variables; see [NewLogger]. [Logger] returns it and
+// "json") environment variables; see [NewLogger]. Empty values select the
+// default; invalid ones do too and log a warning. [Logger] returns the logger and
 // [AtomicLevel] allows changing its level at runtime.
 //
 // # Fields
