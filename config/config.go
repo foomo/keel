@@ -410,12 +410,17 @@ func must(c *viper.Viper, key, typeof string) {
 }
 
 // decode converts input into output using mapstructure with "yaml" tags and weak
-// type conversion.
+// type conversion, including durations such as "5s" and comma-separated lists.
 func decode(input, output any) error {
 	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		TagName:          "yaml",
 		Result:           output,
 		WeaklyTypedInput: true,
+		// same as the default of viper
+		DecodeHook: mapstructure.ComposeDecodeHookFunc(
+			mapstructure.StringToTimeDurationHookFunc(),
+			mapstructure.StringToSliceHookFunc(","),
+		),
 	})
 	if err != nil {
 		return err

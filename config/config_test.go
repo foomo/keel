@@ -3,6 +3,7 @@ package config_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/foomo/keel/config"
 	"github.com/spf13/viper"
@@ -86,5 +87,49 @@ func TestGetStruct(t *testing.T) {
 		want.Port = 7
 		want.Nested.Name = "env"
 		assert.Equal(t, want, get(t, fn))
+	})
+
+	t.Run("durations and lists", func(t *testing.T) {
+		type settings struct {
+			Hosts   []string      `yaml:"hosts"`
+			Timeout time.Duration `yaml:"timeout"`
+		}
+
+		fallback := settings{Hosts: []string{"fallback"}, Timeout: time.Second}
+
+		for name, tt := range map[string]struct {
+			env     map[string]string
+			file    string
+			want    settings
+			wantErr string
+		}{
+			"fallback":     {want: fallback},
+			"file":         {file: "db:\n  hosts: [a, b]\n  timeout: 5s\n", want: settings{Hosts: []string{"a", "b"}, Timeout: 5 * time.Second}},
+			"environment":  {env: map[string]string{"DB_HOSTS": "a,b", "DB_TIMEOUT": "5s"}, want: settings{Hosts: []string{"a", "b"}, Timeout: 5 * time.Second}},
+			"missing unit": {env: map[string]string{"DB_TIMEOUT": "5"}, wantErr: "missing unit"},
+		} {
+			t.Run(name, func(t *testing.T) {
+				for k, v := range tt.env {
+					t.Setenv(k, v)
+				}
+
+				c := newViper()
+				require.NoError(t, c.ReadConfig(strings.NewReader(tt.file)))
+
+				fn, err := config.GetStruct(c, "db", fallback)
+				require.NoError(t, err)
+
+				var got settings
+
+				err = fn(&got)
+				if tt.wantErr != "" {
+					require.ErrorContains(t, err, tt.wantErr)
+					return
+				}
+
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+			})
+		}
 	})
 }
