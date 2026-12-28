@@ -72,7 +72,8 @@ func WithReconnectTimeout(v time.Duration) Option {
 }
 
 // WithReconnectMaxRetries sets the number of reconnect attempts per server after
-// a disconnect error. A negative value means no limit. Defaults to 10.
+// a disconnect error. Zero disables reconnecting, a negative value means no
+// limit. Defaults to 10.
 func WithReconnectMaxRetries(v int) Option {
 	return func(o *Stream) {
 		o.reconnectMaxRetries = v
@@ -218,7 +219,8 @@ func (s *Stream) Info() *nats.StreamInfo {
 }
 
 // Publisher returns a [Publisher] for subject using the stream's namespace
-// and JSON encoding unless overridden by opts. It is recorded for [Readme].
+// and JSON encoding unless overridden by opts. It is recorded for [Readme], which
+// is not safe for concurrent use, also across streams.
 func (s *Stream) Publisher(subject string, opts ...PublisherOption) *Publisher {
 	pub := &Publisher{
 		stream:    s,
@@ -250,7 +252,8 @@ func (s *Stream) Publisher(subject string, opts ...PublisherOption) *Publisher {
 }
 
 // Subscriber returns a [Subscriber] for subject using the stream's namespace
-// and JSON decoding unless overridden by opts. It is recorded for [Readme].
+// and JSON decoding unless overridden by opts. It is recorded for [Readme], which
+// is not safe for concurrent use, also across streams.
 func (s *Stream) Subscriber(subject string, opts ...SubscriberOption) *Subscriber {
 	sub := &Subscriber{
 		stream:    s,
