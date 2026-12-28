@@ -3,6 +3,7 @@ package telemetry_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/foomo/keel/telemetry"
@@ -14,7 +15,7 @@ import (
 )
 
 // TestNewProfiler_logs asserts a missing server address and failed uploads are
-// logged.
+// logged, and that credentials in the address are neither logged nor returned.
 //
 //nolint:paralleltest // replaces the global logger and tracer provider
 func TestNewProfiler_logs(t *testing.T) {
@@ -22,7 +23,7 @@ func TestNewProfiler_logs(t *testing.T) {
 		t.Helper()
 		t.Setenv("PYROSCOPE_ADHOC_SERVER_ADDRESS", address)
 
-		core, logs := observer.New(zap.WarnLevel)
+		core, logs := observer.New(zap.DebugLevel)
 		t.Cleanup(zap.ReplaceGlobals(zap.New(core)))
 
 		provider := otel.GetTracerProvider()
@@ -49,6 +50,19 @@ func TestNewProfiler_logs(t *testing.T) {
 		}))
 		defer svr.Close()
 
-		assert.NotZero(t, run(t, svr.URL).FilterLevelExact(zap.ErrorLevel).Len())
+		logs := run(t, strings.Replace(svr.URL, "http://", "http://user:s3cret@", 1))
+		assert.NotZero(t, logs.FilterLevelExact(zap.ErrorLevel).Len())
+
+		for _, entry := range logs.All() {
+			assert.NotContains(t, entry.Message, "s3cret")
+		}
+	})
+
+	t.Run("invalid address", func(t *testing.T) {
+		t.Setenv("PYROSCOPE_ADHOC_SERVER_ADDRESS", "http://user:s3cret%zz@localhost")
+
+		_, err := telemetry.NewProfiler(t.Context())
+		require.ErrorContains(t, err, "PYROSCOPE_ADHOC_SERVER_ADDRESS")
+		assert.NotContains(t, err.Error(), "s3cret")
 	})
 }

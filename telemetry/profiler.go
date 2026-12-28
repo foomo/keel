@@ -2,6 +2,8 @@ package telemetry
 
 import (
 	"context"
+	"errors"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/grafana/pyroscope-go"
 	"go.opentelemetry.io/otel"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
+	"go.uber.org/zap"
 )
 
 // profilerAddressKey is the environment variable the pyroscope client reads the
@@ -103,10 +106,14 @@ func NewProfiler(ctx context.Context) (*pyroscope.Profiler, error) {
 	// without a logger the client drops all errors
 	var l pyroscope.Logger
 
-	if env.Get(profilerAddressKey, "") == "" {
+	if address := env.Get(profilerAddressKey, ""); address == "" {
 		log.Logger().Warn("pyroscope profiles are not uploaded: " + profilerAddressKey + " is not set")
+	} else if _, err := url.Parse(address); err != nil {
+		// the parse error contains the address and with it the credentials
+		return nil, errors.New("invalid " + profilerAddressKey + " (details hidden, may contain credentials)")
 	} else {
-		l = log.Logger().Sugar()
+		// at debug level the client logs the address including credentials
+		l = log.Logger().WithOptions(zap.IncreaseLevel(zap.ErrorLevel)).Sugar()
 	}
 
 	p, err := pyroscope.Start(pyroscope.Config{
