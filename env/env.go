@@ -184,6 +184,8 @@ func GetIntSlice(key string, fallback []int) []int {
 
 			ret[i] = intVal
 		}
+
+		return ret
 	}
 
 	return fallback

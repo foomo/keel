@@ -36,8 +36,9 @@ func ExampleNewGoRoutine() {
 				}
 
 				l.Info("ping")
-				time.Sleep(700 * time.Millisecond)
+				// shut down before sleeping, so the next ping cannot race the shutdown logs
 				once.Do(shutdown)
+				time.Sleep(700 * time.Millisecond)
 			}
 		}),
 	)
@@ -47,7 +48,6 @@ func ExampleNewGoRoutine() {
 	// Output:
 	// {"level":"info","msg":"starting keel server"}
 	// {"level":"info","msg":"starting keel service","keel_service_type":"goroutine","keel_service_name":"demo"}
-	// {"level":"info","msg":"ping","keel_service_type":"goroutine","keel_service_name":"demo","keel_service_inst":0}
 	// {"level":"info","msg":"ping","keel_service_type":"goroutine","keel_service_name":"demo","keel_service_inst":0}
 	// {"level":"info","msg":"keel closer closed","keel_graceful_period":3}
 	// {"level":"info","msg":"keel closer closed: closers"}

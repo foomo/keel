@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/foomo/keel"
+	"github.com/foomo/keel/interfaces"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -136,6 +137,29 @@ func TestJob_FinalizeFinalClosers(t *testing.T) {
 	for _, name := range []string{"a", "b", "final 2", "final 1"} {
 		require.Equal(t, name, receive(t, calls, "closer was not called").name)
 	}
+}
+
+// TestJob_FuncClosers asserts func closers, which cannot be compared, can be
+// registered more than once.
+func TestJob_FuncClosers(t *testing.T) {
+	t.Parallel()
+
+	var calls []string
+
+	closer := func(name string) interfaces.CloserFunc {
+		return func(context.Context) error {
+			calls = append(calls, name)
+			return nil
+		}
+	}
+
+	j := keel.NewJob(keel.JobWithLogger(zaptest.NewLogger(t)))
+	j.AddCloser(closer("a"))
+	j.AddCloser(closer("b"))
+	j.AddFinalClosers(closer("final 1"), closer("final 2"))
+
+	require.NoError(t, j.RunE())
+	require.Equal(t, []string{"a", "b", "final 2", "final 1"}, calls)
 }
 
 func TestJob_FinalizeRunsClosersAndPushersOnError(t *testing.T) {

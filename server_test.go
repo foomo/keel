@@ -16,6 +16,8 @@ import (
 
 	testingx "github.com/foomo/go/testing"
 	"github.com/foomo/keel"
+	"github.com/foomo/keel/healthz"
+	"github.com/foomo/keel/interfaces"
 	"github.com/foomo/keel/service"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -315,7 +317,7 @@ func TestServerGracefulShutdown(t *testing.T) {
 						return nil
 					}
 				}),
-				service.NewHealthz(l, "healthz", fmt.Sprintf("localhost:%d", ports[1]), "/healthz", svr.ProbesForTest()),
+				service.NewHealthzFunc(l, "healthz", fmt.Sprintf("localhost:%d", ports[1]), "/healthz", svr.ProbesForTest),
 			)
 
 			done := startServer(t, svr)
@@ -370,6 +372,77 @@ func TestServerGracefulShutdown(t *testing.T) {
 	}
 }
 
+// TestServerAddProbesWhileServing asserts probes can be registered while health
+// checks are served, which happens before Run as init services start in
+// NewServer. It relies on the race detector.
+func TestServerAddProbesWhileServing(t *testing.T) {
+	t.Parallel()
+
+	l := zaptest.NewLogger(t, zaptest.Level(zap.WarnLevel))
+	addr := fmt.Sprintf("localhost:%d", testingx.FreePort(t))
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(l),
+	)
+
+	hs := service.NewHealthzFunc(l, "healthz", addr, "/healthz", svr.ProbesForTest)
+	stopped := make(chan error, 1)
+
+	go func() { stopped <- hs.Start(t.Context()) }()
+
+	requireEventuallyStatus(t, "http://"+addr+"/healthz/readiness", http.StatusServiceUnavailable)
+
+	var wg sync.WaitGroup
+
+	// alternate, so adding does not finish before the first request is served
+	for range 4 {
+		wg.Go(func() {
+			for range 50 {
+				svr.AddReadinessHealthzers(svr)
+				httpGet(t.Context(), "http://"+addr+"/healthz/readiness")
+			}
+		})
+	}
+
+	wg.Wait()
+
+	require.NoError(t, hs.Close(t.Context()))
+	require.NoError(t, receive(t, stopped, "healthz did not stop"))
+	// the server registers a shutdown probe as readiness probe
+	require.Len(t, svr.ProbesForTest()[healthz.TypeReadiness], 201)
+}
+
+// TestWithHTTPHealthzService asserts the option serves probes that are registered
+// after NewServer. It is not parallel as it changes the default address.
+//
+//nolint:paralleltest
+func TestWithHTTPHealthzService(t *testing.T) {
+	addr := fmt.Sprintf("localhost:%d", testingx.FreePort(t))
+	defaultAddr := service.DefaultHTTPHealthzAddr
+	service.DefaultHTTPHealthzAddr = addr
+
+	t.Cleanup(func() { service.DefaultHTTPHealthzAddr = defaultAddr })
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zaptest.NewLogger(t, zaptest.Level(zap.WarnLevel))),
+		keel.WithHTTPHealthzService(true),
+	)
+	svr.AddReadinessHealthzers(healthz.NewHealthzerFn(func(context.Context) error {
+		return errors.New("not ready")
+	}))
+
+	startServer(t, svr)
+
+	// liveness passes, so only the late readiness probe can fail readiness
+	requireEventuallyStatus(t, "http://"+addr+"/healthz/liveness", http.StatusOK)
+
+	res := httpGet(t.Context(), "http://"+addr+"/healthz/readiness")
+	require.NoError(t, res.err)
+	require.Equal(t, http.StatusServiceUnavailable, res.statusCode)
+}
+
 // TestServerShutdownClosers asserts closers run in registration order and a
 // failing closer does not prevent the remaining ones from running.
 func TestServerShutdownClosers(t *testing.T) {
@@ -421,6 +494,43 @@ func TestServerShutdownFinalClosers(t *testing.T) {
 	for _, name := range []string{"a", "b", "final 2", "final 1"} {
 		require.Equal(t, name, receive(t, calls, "closer was not called").name)
 	}
+}
+
+// TestServerFuncValues asserts func values, which cannot be compared, can be
+// registered more than once, while the same pointer is registered only once.
+func TestServerFuncValues(t *testing.T) {
+	t.Parallel()
+
+	calls := make(chan string, 6)
+	closer := func(name string) interfaces.CloserFunc {
+		return func(context.Context) error {
+			calls <- name
+			return nil
+		}
+	}
+	noop := keel.ServiceFunc(func(context.Context) error { return nil })
+	pointer := &testCloser{name: "pointer", calls: make(chan closerCall, 2)}
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zaptest.NewLogger(t)),
+		keel.WithInitService(noop),
+		keel.WithInitService(noop),
+	)
+	svr.AddServices(noop, noop)
+	svr.AddClosers(closer("a"), closer("b"), pointer, pointer)
+	svr.AddFinalClosers(closer("final 1"), closer("final 2"))
+
+	done := startServer(t, svr)
+
+	svr.ShutdownCancel()()
+	receive(t, done, "server did not stop")
+
+	for _, name := range []string{"a", "b", "final 2", "final 1"} {
+		require.Equal(t, name, receive(t, calls, "closer was not called"))
+	}
+
+	require.Len(t, pointer.calls, 1)
 }
 
 // TestServerShutdownServiceBeforeConnection asserts a connection registered as

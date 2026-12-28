@@ -3,7 +3,6 @@ package keel
 import (
 	"context"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/foomo/keel/service"
@@ -68,9 +67,11 @@ func WithShutdownSignals(shutdownSignals ...os.Signal) Option {
 	}
 }
 
-// WithGracefulPeriod sets the time budget for closing resources on graceful
-// shutdown. It should match the pod's terminationGracePeriodSeconds. Defaults
-// to KEEL_GRACEFUL_PERIOD seconds, or 30 seconds.
+// WithGracefulPeriod sets the time budget shared by all closers on graceful
+// shutdown. Only closers that accept a context can be stopped when it expires;
+// others are waited for, so prefer closers with a context. It should match the
+// pod's terminationGracePeriodSeconds. Defaults to KEEL_GRACEFUL_PERIOD seconds,
+// or 30 seconds.
 func WithGracefulPeriod(gracefulPeriod time.Duration) Option {
 	return func(inst *Server) {
 		inst.gracefulPeriod = gracefulPeriod
@@ -377,12 +378,19 @@ func WithHTTPPProfService(enabled bool) Option {
 }
 
 // WithHTTPHealthzService registers the health probe service from
-// [service.NewDefaultHTTPProbes] as an init service. enabled is the default for
-// the service.healthz.enabled config key.
+// [service.NewHealthzFunc] with the default name, address and path as an init
+// service. Probes registered later are included. enabled is the default for the
+// service.healthz.enabled config key.
 func WithHTTPHealthzService(enabled bool) Option {
 	return func(inst *Server) {
 		if config.GetBool(inst.Config(), "service.healthz.enabled", enabled)() {
-			svs := service.NewDefaultHTTPProbes(inst.Logger(), inst.probes())
+			svs := service.NewHealthzFunc(
+				inst.Logger(),
+				service.DefaultHTTPHealthzName,
+				service.DefaultHTTPHealthzAddr,
+				service.DefaultHTTPHealthzPath,
+				inst.probes,
+			)
 			inst.initServices = append(inst.initServices, svs)
 			inst.AddAlwaysHealthzers(svs)
 		}
@@ -405,10 +413,11 @@ func WithHTTPReadmeService(enabled bool) Option {
 }
 
 // WithInitService registers service as an init service, started in [NewServer].
-// Nil and already registered services are ignored.
+// Nil and already registered services are ignored, except for func values such
+// as [ServiceFunc], which cannot be compared and are always registered.
 func WithInitService(service Service) Option {
 	return func(inst *Server) {
-		if service == nil || slices.Contains(inst.initServices, service) {
+		if service == nil || contains(inst.initServices, service) {
 			return
 		}
 
