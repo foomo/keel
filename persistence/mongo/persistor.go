@@ -135,7 +135,8 @@ func DefaultOptions() Options {
 
 // New connects to MongoDB using uri, pings the server and returns a
 // [Persistor] for the database named in uri. It returns an error if uri is
-// invalid, names no database, or the connection or ping fails.
+// invalid, names no database, or the connection or ping fails. Errors do not
+// contain the uri, as it may hold credentials.
 func New(ctx context.Context, uri string, opts ...Option) (*Persistor, error) {
 	o := DefaultOptions()
 
@@ -144,7 +145,7 @@ func New(ctx context.Context, uri string, opts ...Option) (*Persistor, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to parse uri")
 	} else if cs.Database == "" {
-		return nil, errors.Errorf("missing database name in uri: %s", uri)
+		return nil, errors.New("missing database name in uri")
 	}
 
 	// apply options
