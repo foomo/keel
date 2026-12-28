@@ -216,10 +216,13 @@ func (s *Server) ShutdownCancel() context.CancelFunc {
 	return s.gracefulCancel
 }
 
-// AddService registers v to be started by [Server.Run], as an always probe and
-// as a closer. Adding the same service twice is a no-op, except for func
-// values such as [ServiceFunc], which cannot be compared. It must be called
-// before [Server.Run] and is not safe for concurrent use.
+// AddService registers v to be started by [Server.Run]. If v satisfies
+// [IsHealthz] it is also registered as an always probe, and if it satisfies
+// [IsCloser] as a closer. A service that is not a closer is not stopped on
+// graceful shutdown and [Server.Run] waits for it, see [ServiceFunc]. Adding
+// the same service twice is a no-op, except for func values such as
+// [ServiceFunc], which cannot be compared. It must be called before
+// [Server.Run] and is not safe for concurrent use.
 func (s *Server) AddService(v Service) {
 	if !contains(s.services, v) {
 		s.services = append(s.services, v)

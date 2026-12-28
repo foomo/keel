@@ -12,7 +12,10 @@ import (
 	"go.uber.org/zap"
 )
 
-// JobOption configures a [Job] in [NewJob].
+// JobOption configures a [Job] in [NewJob]. Options are applied in order and use
+// the context, configuration and logger set so far, so pass [JobWithContext],
+// [JobWithConfig] and [JobWithLogger] first. An option that fails to create its
+// OpenTelemetry provider logs the error and exits the process.
 type JobOption func(inst *Job)
 
 // JobWithLogger sets the job logger. Defaults to [log.Logger].
@@ -46,7 +49,8 @@ func JobWithConfig(c *viper.Viper) JobOption {
 
 // JobWithParallel runs the job steps concurrently instead of sequentially.
 // limit caps the number of steps running at once; limit <= 0 means unbounded. The
-// first failing step cancels the rest (fail-fast) and [Job.RunE] returns the joined error.
+// first failing step cancels the rest (fail-fast) and [Job.RunE] returns the joined
+// errors of all failed steps.
 func JobWithParallel(limit int) JobOption {
 	return func(inst *Job) {
 		inst.parallel = true
@@ -63,7 +67,7 @@ func JobWithContext(ctx context.Context) JobOption {
 }
 
 // JobWithShutdownSignals sets the signals that interrupt the job. Defaults to
-// SIGINT and SIGTERM.
+// SIGINT and SIGTERM. Without arguments every signal interrupts it.
 func JobWithShutdownSignals(shutdownSignals ...os.Signal) JobOption {
 	return func(inst *Job) {
 		inst.shutdownSignals = shutdownSignals
@@ -108,8 +112,9 @@ func JobWithCloser(closer any) JobOption {
 //	  (per-signal override: OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_PROTOCOL)
 //
 // A signal set to none leaves its provider unset, so the job falls back to a no-op
-// provider. Call this before [JobWithPushgatewayMeter] so its nil meter-provider guard
-// still fires when OTEL_METRICS_EXPORTER is none.
+// provider. Pass it before [JobWithPushgatewayMeter], which only creates a Prometheus
+// meter provider if none is configured. In the reverse order a configured
+// OTEL_METRICS_EXPORTER replaces that provider without shutting it down.
 func JobWithTelemetry() JobOption {
 	return func(inst *Job) {
 		traceProvider, err := telemetry.NewTraceProviderFromEnv(inst.ctx)

@@ -349,17 +349,20 @@ func AllSettings(c *viper.Viper) map[string]any {
 	return ensure(c).AllSettings()
 }
 
-// RequiredKeys returns all keys registered as required.
+// RequiredKeys returns all keys registered as required. The result is the live
+// registry: do not modify it or use it while keys are being registered.
 func RequiredKeys() []string {
 	return requiredKeys
 }
 
-// Defaults returns the registered default values by key.
+// Defaults returns the registered default values by key. The result is the live
+// registry: do not modify it or use it while keys are being registered.
 func Defaults() map[string]any {
 	return defaults
 }
 
-// Types returns the registered type names by key.
+// Types returns the registered type names by key. The result is the live registry:
+// do not modify it or use it while keys are being registered.
 func Types() map[string]string {
 	return types
 }

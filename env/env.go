@@ -213,7 +213,8 @@ func RequiredKeys() []string {
 	return ret
 }
 
-// Defaults returns the recorded default values by key.
+// Defaults returns the recorded default values by key. Only the fallback of [Get]
+// is recorded; keys read with the other getters have the default "".
 func Defaults() map[string]any {
 	ret := map[string]any{}
 

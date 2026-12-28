@@ -40,8 +40,9 @@
 // [WithGracefulPeriod]), which only bounds closers that accept a context; others
 // are waited for. A closer is any value implementing one of the
 // Close, Shutdown, Stop or Unsubscribe shapes declared in
-// [github.com/foomo/keel/interfaces]; see [IsCloser]. Services are
-// registered as closers automatically.
+// [github.com/foomo/keel/interfaces]; see [IsCloser]. Services that satisfy it
+// are registered as closers automatically. Others are not stopped and have to
+// watch [Server.ShutdownContext].
 //
 // # Health probes
 //

@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,30 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func ExampleGetStruct() {
+	type database struct {
+		Host string `yaml:"host"`
+		Port int    `yaml:"port"`
+	}
+
+	c := viper.New()
+
+	get, err := config.GetStruct(c, "database", database{Host: "localhost", Port: 5432})
+	if err != nil {
+		panic(err)
+	}
+
+	config.Set(c, "database.host", "db.example.com")
+
+	var value database
+	if err := get(&value); err != nil {
+		panic(err)
+	}
+
+	fmt.Println(value.Host, value.Port)
+	// Output: db.example.com 5432
+}
 
 func TestGetStruct(t *testing.T) {
 	type nested struct {

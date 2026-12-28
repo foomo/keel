@@ -42,11 +42,12 @@ type (
 
 // Job runs a keel workload to completion, as suited for a Kubernetes Job.
 //
-// Unlike [Server] (which blocks until a shutdown signal), a Job runs its steps in
-// order, then exits: [Job.RunE] returns the step error (or nil), and [Job.Run] translates that
-// into a process exit code so Kubernetes can apply backoffLimit. SIGINT/SIGTERM are
-// treated as an abnormal interruption that cancels the running step. No init HTTP
-// services are started; metrics are pushed/flushed on exit rather than exposed.
+// Unlike [Server] (which blocks until a shutdown signal), a Job runs its steps
+// in order, or concurrently with [JobWithParallel], then exits: [Job.RunE]
+// returns the step error (or nil), and [Job.Run] translates that into a process
+// exit code so Kubernetes can apply backoffLimit. SIGINT/SIGTERM are treated as
+// an abnormal interruption that cancels the running step. No init HTTP services
+// are started; metrics are pushed/flushed on exit rather than exposed.
 type Job struct {
 	name            string
 	steps           []jobStep
@@ -69,7 +70,8 @@ type Job struct {
 // NewJob creates a [Job] configured by opts. The job name defaults to
 // OTEL_SERVICE_NAME (falling back to [telemetry.DefaultServiceName]) and can be
 // overridden with [JobWithName]. It is used as the root routine/span label, the
-// Pushgateway group, and a log field.
+// Pushgateway group, and a log field. NewJob sets the global OpenTelemetry
+// logger, error handler and text map propagator.
 func NewJob(opts ...JobOption) *Job {
 	inst := &Job{
 		gracefulPeriod:  time.Duration(env.GetInt("KEEL_GRACEFUL_PERIOD", 30)) * time.Second,
@@ -124,7 +126,8 @@ func (j *Job) Config() *viper.Viper {
 	return j.c
 }
 
-// Context returns the job context.
+// Context returns the parent context of the job. Unlike the context passed to the
+// steps it is not canceled on interruption or timeout.
 func (j *Job) Context() context.Context {
 	return j.ctx
 }
@@ -139,8 +142,8 @@ func (j *Job) Tracer() trace.Tracer {
 	return telemetry.Tracer()
 }
 
-// AddStep adds a step to be run in registration order. It is not safe for
-// concurrent use.
+// AddStep adds a step to be run in registration order, or concurrently with the
+// others if [JobWithParallel] is set. It is not safe for concurrent use.
 func (j *Job) AddStep(name string, fn StepFn) {
 	j.steps = append(j.steps, jobStep{name: name, fn: fn})
 }
@@ -206,10 +209,12 @@ func (j *Job) Run() {
 	os.Exit(0)
 }
 
-// RunE executes the job steps in order and finalizes telemetry and resources. It
-// returns the first step error (or the context error on interruption/timeout), or
-// nil on success. Finalization (metric push/flush, closers) always runs, even on
-// error or interruption.
+// RunE executes the job steps and finalizes telemetry and resources. Steps run
+// in order and RunE returns the first step error; with [JobWithParallel] they
+// run concurrently and it returns the joined step errors. It returns the
+// context error if the job is interrupted or timed out, and nil on success.
+// Finalization (metric push/flush, closers) always runs, even on error or
+// interruption.
 func (j *Job) RunE() error {
 	j.l.With(log.Attributes(telemetry.EnvAttributes()...)...).Info("starting keel job")
 

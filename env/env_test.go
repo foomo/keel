@@ -1,11 +1,25 @@
 package env_test
 
 import (
+	"fmt"
+	"os"
 	"testing"
 
 	"github.com/foomo/keel/env"
 	"github.com/stretchr/testify/assert"
 )
+
+func ExampleGetInt() {
+	_ = os.Setenv("EXAMPLE_PORT", "9000")
+
+	defer os.Unsetenv("EXAMPLE_PORT")
+
+	fmt.Println(env.GetInt("EXAMPLE_PORT", 8080))
+	fmt.Println(env.GetInt("EXAMPLE_UNSET", 8080))
+	// Output:
+	// 9000
+	// 8080
+}
 
 func TestExists(t *testing.T) {
 	t.Setenv("TEST_ENV_STRING", "test")
