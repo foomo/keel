@@ -144,6 +144,54 @@ func TestStream_reconnectSubscription(t *testing.T) {
 	}
 }
 
+// TestStream_reconnectUserHandlers asserts NATS handlers set by the user run in
+// addition to the recovery of the stream.
+func TestStream_reconnectUserHandlers(t *testing.T) {
+	t.Parallel()
+
+	srv, port := startNATS(t, server.RANDOM_PORT)
+	reconnected, closed, failed := make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)
+
+	stream, err := jetstream.New(zap.NewNop(), "test", fmt.Sprintf("nats://127.0.0.1:%d", port),
+		jetstream.WithConfig(&nats.StreamConfig{Subjects: []string{"demo"}}),
+		jetstream.WithReconnectTimeout(50*time.Millisecond),
+		jetstream.WithReconnectMaxRetries(50),
+		jetstream.WithReconnectFailedHandler(func(error) { failed <- struct{}{} }),
+		jetstream.WithNatsOptions(
+			nats.ReconnectHandler(func(*nats.Conn) { reconnected <- struct{}{} }),
+			nats.ClosedHandler(func(*nats.Conn) { closed <- struct{}{} }),
+		),
+	)
+	require.NoError(t, err)
+
+	defer stream.Close()
+
+	wait := func(ch <-chan struct{}, msg string) {
+		t.Helper()
+
+		select {
+		case <-ch:
+		case <-time.After(10 * time.Second):
+			t.Fatal(msg)
+		}
+	}
+
+	// restart without data
+	srv.Shutdown()
+	srv.WaitForShutdown()
+	srv, _ = startNATS(t, port)
+
+	wait(reconnected, "reconnect handler of the user was not called")
+
+	_, err = stream.Publisher("demo").PublishMsg("test")
+	require.NoError(t, err, "stream must be configured again")
+
+	srv.Shutdown()
+
+	wait(closed, "closed handler of the user was not called")
+	wait(failed, "reconnect failed handler was not called")
+}
+
 // TestStream_reconnectFailed asserts the handler is called once all reconnect
 // attempts failed, but not if the stream is closed.
 func TestStream_reconnectFailed(t *testing.T) {

@@ -99,7 +99,10 @@ func WithJSOptions(v ...nats.JSOpt) Option {
 }
 
 // WithNatsOptions appends options used when connecting to NATS. They are
-// applied after, and may override, the stream's default handlers.
+// applied after, and may override, the stream's defaults. A [nats.ClosedHandler]
+// or [nats.ReconnectHandler] does not replace the recovery of the stream: it is
+// called before the stream handles a closed connection, and after the stream is
+// configured again on a reconnect.
 func WithNatsOptions(v ...nats.Option) Option {
 	return func(o *Stream) {
 		o.natsOptions = append(o.natsOptions, v...)
@@ -427,8 +430,25 @@ func (s *Stream) reconfigure(conn *nats.Conn) {
 	}
 }
 
-// initNatsOptions prepends the default logging, reconnect and timeout
-// options to the user supplied NATS options.
+// closed logs why conn was closed and calls the failed handler if NATS gave up
+// reconnecting.
+func (s *Stream) closed(conn *nats.Conn) {
+	err := conn.LastError()
+	if err == nil {
+		s.l.Info("nats closed")
+		return
+	}
+
+	log.WithError(s.l, err).Error("nats closed")
+
+	// closed by nats after the last reconnect attempt, not by the user
+	if errors.Is(err, nats.ErrNoServers) || errors.Is(err, nats.ErrAuthorization) || errors.Is(err, nats.ErrAuthExpired) {
+		s.reconnectFailedHandler(err)
+	}
+}
+
+// initNatsOptions prepends the default logging, reconnect and timeout options to
+// the user supplied NATS options and appends the recovery of the stream.
 func (s *Stream) initNatsOptions() {
 	natsOpts := append([]nats.Option{
 		nats.ErrorHandler(func(conn *nats.Conn, subscription *nats.Subscription, err error) {
@@ -442,24 +462,6 @@ func (s *Stream) initNatsOptions() {
 			}
 
 			l.Error("nats error")
-		}),
-		nats.ClosedHandler(func(conn *nats.Conn) {
-			err := conn.LastError()
-			if err == nil {
-				s.l.Info("nats closed")
-				return
-			}
-
-			log.WithError(s.l, err).Error("nats closed")
-
-			// closed by nats after the last reconnect attempt, not by the user
-			if errors.Is(err, nats.ErrNoServers) || errors.Is(err, nats.ErrAuthorization) || errors.Is(err, nats.ErrAuthExpired) {
-				s.reconnectFailedHandler(err)
-			}
-		}),
-		nats.ReconnectHandler(func(conn *nats.Conn) {
-			s.l.Info("nats reconnected")
-			s.reconfigure(conn)
 		}),
 		nats.ReconnectErrHandler(func(conn *nats.Conn, err error) {
 			log.WithError(s.l, err).Error("nats reconnect failed")
@@ -476,8 +478,27 @@ func (s *Stream) initNatsOptions() {
 		nats.Timeout(time.Millisecond * 500),
 	}, s.natsOptions...)
 
-	// applied last to respect a wait time set by the user
+	// applied last to respect a wait time and keep handlers set by the user
 	natsOpts = append(natsOpts, func(o *nats.Options) error {
+		userClosed, userReconnected := o.ClosedCB, o.ReconnectedCB
+
+		// the user goes first, as the failed handler panics by default
+		o.ClosedCB = func(conn *nats.Conn) {
+			if userClosed != nil {
+				userClosed(conn)
+			}
+
+			s.closed(conn)
+		}
+		o.ReconnectedCB = func(conn *nats.Conn) {
+			s.l.Info("nats reconnected")
+			s.reconfigure(conn)
+
+			if userReconnected != nil {
+				userReconnected(conn)
+			}
+		}
+
 		if wait := o.ReconnectWait; o.CustomReconnectDelayCB == nil {
 			o.CustomReconnectDelayCB = func(attempts int) time.Duration {
 				// first attempt without delay
