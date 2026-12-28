@@ -22,7 +22,7 @@ var (
 	ErrCircuitBreaker = errors.New("circuit breaker triggered")
 
 	// ErrIgnoreSuccessfulness can be returned by the IsSuccessful callback to have the request counted neither as
-	// success nor as failure.
+	// success nor as failure. In the half-open state it reopens the circuit breaker, as the request yields no result.
 	ErrIgnoreSuccessfulness = errors.New("ignored successfulness")
 
 	// ErrReadFromActualBody is returned when the IsSuccessful callback reads a request or response body that was not
@@ -62,7 +62,8 @@ type CircuitBreakerOptions struct {
 	Counter metric.Int64Counter
 
 	// IsSuccessful decides whether a request counts as success (nil error) or
-	// failure. It receives copies of the request and response.
+	// failure. It receives copies of the request and response. The response is
+	// nil if the request failed.
 	IsSuccessful func(err error, req *http.Request, resp *http.Response) error
 	// CopyReqBody reports whether the request body is copied for IsSuccessful.
 	CopyReqBody bool
@@ -111,8 +112,8 @@ func CircuitBreakerWithMetric(
 // CircuitBreakerWithIsSuccessful sets the callback that classifies a request
 // as success (nil) or failure (non-nil); returning [ErrIgnoreSuccessfulness]
 // ignores the request. copyReqBody and copyRespBody enable copying the bodies
-// so the callback can read them; reading a body that was not copied makes the
-// RoundTripware return [ErrReadFromActualBody].
+// so the callback can read them; if the callback returns the error from reading a
+// body that was not copied, the RoundTripware returns [ErrReadFromActualBody].
 func CircuitBreakerWithIsSuccessful(
 	isSuccessful func(err error, req *http.Request, resp *http.Response) error,
 	copyReqBody bool,
@@ -209,6 +210,15 @@ func CircuitBreaker(set *CircuitBreakerSettings, opts ...CircuitBreakerOption) R
 				return nil, err
 			}
 
+			// without a result the breaker would stay half-open and reject all further requests
+			completed := false
+
+			defer func() {
+				if !completed && circuitBreaker.State() == gobreaker.StateHalfOpen {
+					done(false)
+				}
+			}()
+
 			// continue with the middleware chain
 			resp, err = next(r)
 
@@ -231,6 +241,8 @@ func CircuitBreaker(set *CircuitBreakerSettings, opts ...CircuitBreakerOption) R
 				// should be made aware that there is a misconfiguration
 				return nil, ErrReadFromActualBody
 			} else if !errors.Is(errSuccess, ErrIgnoreSuccessfulness) {
+				completed = true
+
 				done(errSuccess == nil)
 			}
 

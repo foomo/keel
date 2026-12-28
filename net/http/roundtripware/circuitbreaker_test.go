@@ -462,3 +462,76 @@ func TestCircuitBreakerTimeout(t *testing.T) {
 
 	require.ErrorIs(t, err, roundtripware.ErrCircuitBreaker)
 }
+
+// TestCircuitBreakerHalfOpenWithoutResult asserts the circuit breaker recovers
+// if the request sent in the half-open state is ignored or panics.
+func TestCircuitBreakerHalfOpenWithoutResult(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []string{"ignore", "panic"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+
+			const timeout = 50 * time.Millisecond
+
+			current := "fail"
+
+			rt := roundtripware.NewRoundTripper(zaptest.NewLogger(t),
+				roundtripware.RoundTripperFunc(func(*http.Request) (*http.Response, error) {
+					switch current {
+					case "fail":
+						return nil, errors.New("fail")
+					case "panic":
+						panic("boom")
+					default:
+						return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody}, nil
+					}
+				}),
+				roundtripware.CircuitBreaker(
+					&roundtripware.CircuitBreakerSettings{
+						Timeout:     timeout,
+						ReadyToTrip: func(gobreaker.Counts) bool { return true },
+					},
+					roundtripware.CircuitBreakerWithIsSuccessful(func(err error, _ *http.Request, _ *http.Response) error {
+						if current == "ignore" {
+							return roundtripware.ErrIgnoreSuccessfulness
+						}
+
+						return err
+					}, false, false),
+				),
+			)
+
+			do := func() error {
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://localhost", nil)
+				require.NoError(t, err)
+
+				resp, err := rt.RoundTrip(req)
+				if resp != nil {
+					require.NoError(t, resp.Body.Close())
+				}
+
+				return err
+			}
+
+			// trip the circuit breaker
+			require.Error(t, do())
+			require.ErrorIs(t, do(), roundtripware.ErrCircuitBreaker)
+			time.Sleep(2 * timeout)
+
+			// half-open request without a result
+			current = mode
+			if mode == "panic" {
+				require.Panics(t, func() { _ = do() })
+			} else {
+				require.NoError(t, do())
+			}
+
+			current = "ok"
+
+			require.ErrorIs(t, do(), roundtripware.ErrCircuitBreaker)
+			time.Sleep(2 * timeout)
+			require.NoError(t, do())
+		})
+	}
+}
