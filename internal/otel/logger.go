@@ -36,9 +36,9 @@ func (l Logger) Info(level int, msg string, keysAndValues ...any) {
 	l.l.Info(msg, l.fields(keysAndValues)...)
 }
 
-// Error logs msg at zap error level. err is not included in the entry.
+// Error logs msg and err at zap error level. A nil err adds nothing.
 func (l Logger) Error(err error, msg string, keysAndValues ...any) {
-	l.l.Error(msg, l.fields(keysAndValues)...)
+	log.WithError(l.l, err).Error(msg, l.fields(keysAndValues)...)
 }
 
 // WithValues returns a sink with keysAndValues added as fields.
