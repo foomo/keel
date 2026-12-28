@@ -138,6 +138,8 @@ func TestConnect_drainOnClose(t *testing.T) {
 		assert.NoError(t, msg.Respond([]byte("done")))
 	})
 	require.NoError(t, err)
+	// the requester uses another connection, so the server must know the subscription
+	require.NoError(t, conn.Flush())
 
 	requester, err := nats.Connect(srv.ClientURL())
 	require.NoError(t, err)
