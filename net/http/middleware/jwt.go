@@ -55,10 +55,9 @@ type (
 	JWTInvalidTokenHandler func(*zap.Logger, http.ResponseWriter, *http.Request, *gojwt.Token) bool
 )
 
-// DefaultJWTErrorHandler responds with 500 Internal Server Error and stops
-// the request.
+// DefaultJWTErrorHandler responds with 401 Unauthorized and stops the request.
 func DefaultJWTErrorHandler(l *zap.Logger, w http.ResponseWriter, r *http.Request, err error) bool {
-	httputils.InternalServerError(l, w, r, errors.Wrap(err, "failed parse claims"))
+	httputils.UnauthorizedServerError(l, w, r, errors.Wrap(err, "failed parse claims"))
 	return false
 }
 
