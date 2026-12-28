@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,41 +73,36 @@ func TestMustGet(t *testing.T) {
 }
 
 func TestWatch(t *testing.T) {
-	c := viper.New()
-	fn := config.Get[string](c, "watch.test", "initial")
+	// viper is not safe for concurrent use, so the watched value is an atomic
+	var value atomic.Int64
 
-	ctx := t.Context()
+	ch := make(chan int64, 1)
 
-	ch := make(chan string, 1)
-
-	config.Watch(ctx, fn, func(v string) {
+	config.Watch(t.Context(), value.Load, func(v int64) {
 		ch <- v
 	})
 
-	c.Set("watch.test", "changed")
+	value.Store(2)
 
 	select {
 	case v := <-ch:
-		assert.Equal(t, "changed", v)
+		assert.Equal(t, int64(2), v)
 	case <-time.After(3 * time.Second):
 		require.Fail(t, "watch callback not called within timeout")
 	}
 }
 
 func TestWatchChan(t *testing.T) {
-	c := viper.New()
-	fn := config.Get[int](c, "watchch.test", 1)
+	var value atomic.Int64
 
-	ctx := t.Context()
+	ch := make(chan int64, 1)
+	config.WatchChan(t.Context(), value.Load, ch)
 
-	ch := make(chan int, 1)
-	config.WatchChan(ctx, fn, ch)
-
-	c.Set("watchch.test", 2)
+	value.Store(2)
 
 	select {
 	case v := <-ch:
-		assert.Equal(t, 2, v)
+		assert.Equal(t, int64(2), v)
 	case <-time.After(3 * time.Second):
 		require.Fail(t, "watch chan not notified within timeout")
 	}

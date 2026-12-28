@@ -3,6 +3,7 @@ package keel
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
@@ -47,7 +48,9 @@ const (
 
 // Server runs a set of [Service] values until a shutdown signal is received and
 // then shuts them down gracefully. Create it with [NewServer]; the zero value is
-// not usable. Registration methods are safe for concurrent use.
+// not usable. Register services, probes and closers before calling [Server.Run].
+// Init services run from [NewServer] on, so probes can be added while health
+// checks are served.
 type Server struct {
 	services        []Service
 	initServices    []Service
@@ -214,9 +217,11 @@ func (s *Server) ShutdownCancel() context.CancelFunc {
 }
 
 // AddService registers v to be started by [Server.Run], as an always probe and
-// as a closer. Adding the same service twice is a no-op.
+// as a closer. Adding the same service twice is a no-op, except for func
+// values such as [ServiceFunc], which cannot be compared. It must be called
+// before [Server.Run] and is not safe for concurrent use.
 func (s *Server) AddService(v Service) {
-	if !slices.Contains(s.services, v) {
+	if !contains(s.services, v) {
 		s.services = append(s.services, v)
 		s.AddAlwaysHealthzers(v)
 		s.AddCloser(v)
@@ -258,7 +263,8 @@ func (s *Server) AddServices(services ...Service) {
 
 // AddCloser registers closer to be called on graceful shutdown. Closers are
 // called in registration order. Values that do not satisfy [IsCloser] are
-// ignored with a warning; adding the same closer twice is a no-op.
+// ignored with a warning; adding the same closer twice is a no-op, except for
+// func values such as [interfaces.CloserFunc], which cannot be compared.
 func (s *Server) AddCloser(closer any) {
 	s.addCloser(closer, false)
 }
@@ -269,7 +275,8 @@ func (s *Server) AddCloser(closer any) {
 // resource is closed before the resources it was built on. Use it for
 // connections and clients that services depend on. Values that do not satisfy
 // [IsCloser] are ignored with a warning; adding the same closer twice is a
-// no-op.
+// no-op, except for func values such as [interfaces.CloserFunc], which cannot
+// be compared.
 func (s *Server) AddFinalCloser(closer any) {
 	s.addCloser(closer, true)
 }
@@ -415,7 +422,7 @@ func (s *Server) addCloser(closer any, final bool) {
 	s.syncClosersLock.Lock()
 	defer s.syncClosersLock.Unlock()
 
-	if slices.Contains(s.syncClosers, closer) || slices.Contains(s.syncFinalClosers, closer) {
+	if contains(s.syncClosers, closer) || contains(s.syncFinalClosers, closer) {
 		return
 	}
 
@@ -440,11 +447,12 @@ func (s *Server) addReadmers(v ...interfaces.Readmer) {
 	s.syncReadmers = append(s.syncReadmers, v...)
 }
 
+// probes returns a copy, so it can be read while probes are being added.
 func (s *Server) probes() map[healthz.Type][]any {
 	s.syncProbesLock.RLock()
 	defer s.syncProbesLock.RUnlock()
 
-	return s.syncProbes
+	return maps.Clone(s.syncProbes)
 }
 
 func (s *Server) addProbes(typ healthz.Type, v ...any) {

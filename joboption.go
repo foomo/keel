@@ -70,9 +70,11 @@ func JobWithShutdownSignals(shutdownSignals ...os.Signal) JobOption {
 	}
 }
 
-// JobWithGracefulPeriod sets the budget for flushing telemetry and closing
-// resources after the job completes or is interrupted. Defaults to
-// KEEL_GRACEFUL_PERIOD seconds, or 30 seconds.
+// JobWithGracefulPeriod sets the time budget shared by flushing telemetry and
+// closing resources after the job completes or is interrupted. Only closers that
+// accept a context can be stopped when it expires; others are waited for, so
+// prefer closers with a context. Defaults to KEEL_GRACEFUL_PERIOD seconds, or 30
+// seconds.
 func JobWithGracefulPeriod(gracefulPeriod time.Duration) JobOption {
 	return func(inst *Job) {
 		inst.gracefulPeriod = gracefulPeriod

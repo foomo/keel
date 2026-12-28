@@ -33,7 +33,7 @@ func NewHTTPViper(l *zap.Logger, c *viper.Viper, name, addr, path string) *HTTP 
 
 		switch r.Method {
 		case http.MethodGet:
-			if err := enc.Encode(c.AllSettings()); err != nil {
+			if err := enc.Encode(config.AllSettings(c)); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -45,7 +45,7 @@ func NewHTTPViper(l *zap.Logger, c *viper.Viper, name, addr, path string) *HTTP 
 				return
 			}
 
-			c.Set(req.Key, req.Value)
+			config.Set(c, req.Key, req.Value)
 			w.WriteHeader(http.StatusOK)
 		default:
 			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)

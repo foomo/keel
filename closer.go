@@ -2,6 +2,8 @@ package keel
 
 import (
 	"context"
+	"reflect"
+	"slices"
 
 	"github.com/foomo/keel/interfaces"
 	"github.com/foomo/keel/log"
@@ -9,8 +11,9 @@ import (
 	"go.uber.org/zap"
 )
 
-// closeAll calls the matching close method on every given closer, bounded by the
-// provided context. Nil closers are skipped. Failures are logged but do not stop
+// closeAll calls the matching close method on every given closer, one after
+// another. ctx is passed to closers that accept a context; the others are waited
+// for, even if ctx is done. Nil closers are skipped. Failures are logged but do not stop
 // the remaining closers from being closed. It is shared by Server graceful
 // shutdown and Job finalization to keep the closer interface contract in one place.
 func closeAll(ctx context.Context, l *zap.Logger, closers []any) {
@@ -90,4 +93,10 @@ func IsCloser(v any) bool {
 	default:
 		return false
 	}
+}
+
+// contains reports whether s holds v. Values that cannot be compared, such as
+// funcs, are never considered equal.
+func contains[T comparable](s []T, v T) bool {
+	return reflect.ValueOf(v).Comparable() && slices.Contains(s, v)
 }

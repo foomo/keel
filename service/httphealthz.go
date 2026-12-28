@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/foomo/keel/healthz"
 	"github.com/foomo/keel/interfaces"
@@ -12,8 +13,8 @@ import (
 	"go.uber.org/zap"
 )
 
-// Default name, address and path of the service returned by
-// [NewDefaultHTTPProbes].
+// Default name, address and path of the health probe service registered by
+// keel.WithHTTPHealthzService.
 var (
 	DefaultHTTPHealthzName = "healthz"
 	DefaultHTTPHealthzAddr = ":9400"
@@ -42,17 +43,19 @@ var (
 //   - path/startup runs [healthz.TypeAlways] and [healthz.TypeStartup] probes
 //
 // Each endpoint responds 200 OK when all probes pass and 503 Service Unavailable
-// at the first failing probe. probes is read on every request, so probes added
-// to the map later are included.
+// at the first failing probe. probes is read on every request without
+// synchronization, so it must not be modified once the service has been started,
+// which for init services happens in keel.NewServer, before Run. Use
+// [NewHealthzFunc] to add probes later.
 func NewHealthz(l *zap.Logger, name, addr, path string, probes map[healthz.Type][]any) *HTTP {
-	handler := http.NewServeMux()
+	return NewHealthzFunc(l, name, addr, path, func() map[healthz.Type][]any { return probes })
+}
 
-	unavailable := func(l *zap.Logger, w http.ResponseWriter, r *http.Request, err error) {
-		if err != nil {
-			log.WithError(l, err).With(log.Attribute(semconv.URLFull(r.RequestURI))).Debug("healthz probe failed")
-			http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
-		}
-	}
+// NewHealthzFunc is like [NewHealthz] but calls probes on every request to get
+// the probes to run. probes must be safe for concurrent use and the returned map
+// must not be modified afterwards.
+func NewHealthzFunc(l *zap.Logger, name, addr, path string, probes func() map[healthz.Type][]any) *HTTP {
+	handler := http.NewServeMux()
 
 	call := func(ctx context.Context, probe any) (bool, error) {
 		switch h := probe.(type) {
@@ -73,104 +76,56 @@ func NewHealthz(l *zap.Logger, name, addr, path string, probes map[healthz.Type]
 		}
 	}
 
+	// serve runs ps and reports failed for a failing boolean probe
+	serve := func(w http.ResponseWriter, r *http.Request, ps []any, failed error) {
+		for _, p := range ps {
+			ok, err := call(r.Context(), p)
+			if err == nil && !ok {
+				err = failed
+			}
+
+			if err != nil {
+				log.WithError(l, err).With(log.Attribute(semconv.URLFull(r.RequestURI))).Debug("healthz probe failed")
+				http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
+
+				return
+			}
+		}
+
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("OK"))
+	}
+
 	handler.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-		for typ, values := range probes {
-			if typ == healthz.TypeStartup {
-				continue
-			}
-
-			for _, p := range values {
-				if ok, err := call(r.Context(), p); err != nil {
-					unavailable(l, w, r, err)
-					return
-				} else if !ok {
-					unavailable(l, w, r, ErrProbeFailed)
-					return
-				}
-			}
-		}
-
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("OK"))
-	})
-
-	handler.HandleFunc(path+"/"+healthz.TypeLiveness.String(), func(w http.ResponseWriter, r *http.Request) {
 		var ps []any
-		if p, ok := probes[healthz.TypeAlways]; ok {
-			ps = append(ps, p...)
-		}
 
-		if p, ok := probes[healthz.TypeLiveness]; ok {
-			ps = append(ps, p...)
-		}
-
-		for _, p := range ps {
-			if ok, err := call(r.Context(), p); err != nil {
-				unavailable(l, w, r, err)
-				return
-			} else if !ok {
-				unavailable(l, w, r, ErrLivenessProbeFailed)
-				return
+		for typ, values := range probes() {
+			if typ != healthz.TypeStartup {
+				ps = append(ps, values...)
 			}
 		}
 
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("OK"))
+		serve(w, r, ps, ErrProbeFailed)
 	})
 
-	handler.HandleFunc(path+"/"+healthz.TypeReadiness.String(), func(w http.ResponseWriter, r *http.Request) {
-		var ps []any
-		if p, ok := probes[healthz.TypeAlways]; ok {
-			ps = append(ps, p...)
-		}
-
-		if p, ok := probes[healthz.TypeReadiness]; ok {
-			ps = append(ps, p...)
-		}
-
-		for _, p := range ps {
-			if ok, err := call(r.Context(), p); err != nil {
-				unavailable(l, w, r, err)
-				return
-			} else if !ok {
-				unavailable(l, w, r, ErrReadinessProbeFailed)
-				return
-			}
-		}
-
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("OK"))
-	})
-
-	handler.HandleFunc(path+"/"+healthz.TypeStartup.String(), func(w http.ResponseWriter, r *http.Request) {
-		var ps []any
-		if p, ok := probes[healthz.TypeAlways]; ok {
-			ps = append(ps, p...)
-		}
-
-		if p, ok := probes[healthz.TypeStartup]; ok {
-			ps = append(ps, p...)
-		}
-
-		for _, p := range ps {
-			if ok, err := call(r.Context(), p); err != nil {
-				unavailable(l, w, r, err)
-				return
-			} else if !ok {
-				unavailable(l, w, r, ErrStartupProbeFailed)
-				return
-			}
-		}
-
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("OK"))
-	})
+	for typ, failed := range map[healthz.Type]error{
+		healthz.TypeLiveness:  ErrLivenessProbeFailed,
+		healthz.TypeReadiness: ErrReadinessProbeFailed,
+		healthz.TypeStartup:   ErrStartupProbeFailed,
+	} {
+		handler.HandleFunc(path+"/"+typ.String(), func(w http.ResponseWriter, r *http.Request) {
+			all := probes()
+			serve(w, r, slices.Concat(all[healthz.TypeAlways], all[typ]), failed)
+		})
+	}
 
 	return NewHTTP(l, name, addr, handler)
 }
 
 // NewDefaultHTTPProbes returns [NewHealthz] using [DefaultHTTPHealthzName],
 // [DefaultHTTPHealthzAddr] and [DefaultHTTPHealthzPath].
+//
+// Deprecated: Use [NewHealthzFunc], or keel.WithHTTPHealthzService for a server.
 func NewDefaultHTTPProbes(l *zap.Logger, probes map[healthz.Type][]any) *HTTP {
 	return NewHealthz(
 		l,

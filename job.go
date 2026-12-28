@@ -147,14 +147,15 @@ func (j *Job) AddStep(name string, fn StepFn) {
 
 // AddCloser registers closer to be called during job finalization. Values that
 // do not satisfy [IsCloser] are ignored with a warning; adding the same closer
-// twice is a no-op.
+// twice is a no-op, except for func values such as [interfaces.CloserFunc],
+// which cannot be compared.
 func (j *Job) AddCloser(closer any) {
 	if !IsCloser(closer) {
 		j.l.Warn("unable to add closer", log.Attribute(keelsemconv.KeelCloserType(closer)))
 		return
 	}
 
-	if slices.Contains(j.syncClosers, closer) || slices.Contains(j.finalClosers, closer) {
+	if contains(j.syncClosers, closer) || contains(j.finalClosers, closer) {
 		return
 	}
 
@@ -165,14 +166,15 @@ func (j *Job) AddCloser(closer any) {
 // all closers added with [Job.AddCloser]. Unlike those, final closers are
 // called in reverse registration order, like deferred calls. Values that do
 // not satisfy [IsCloser] are ignored with a warning; adding the same closer
-// twice is a no-op. It is not safe for concurrent use.
+// twice is a no-op, except for func values such as [interfaces.CloserFunc],
+// which cannot be compared. It is not safe for concurrent use.
 func (j *Job) AddFinalCloser(closer any) {
 	if !IsCloser(closer) {
 		j.l.Warn("unable to add closer", log.Attribute(keelsemconv.KeelCloserType(closer)))
 		return
 	}
 
-	if slices.Contains(j.syncClosers, closer) || slices.Contains(j.finalClosers, closer) {
+	if contains(j.syncClosers, closer) || contains(j.finalClosers, closer) {
 		return
 	}
 

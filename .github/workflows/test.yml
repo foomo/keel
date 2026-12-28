@@ -53,7 +53,7 @@ jobs:
         run: make lint
 
       - name: Run test
-        run: make test
+        run: make test.race
 
       # https://github.com/codecov/codecov-action/releases
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
