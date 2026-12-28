@@ -1,7 +1,6 @@
 package keelmongo_test
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 	keelmongo "github.com/foomo/keel/persistence/mongo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	mongocontainer "github.com/testcontainers/testcontainers-go/modules/mongodb"
 )
 
 // TestDistributedRWLock_expired asserts expired locks no longer block, and that
@@ -20,16 +18,7 @@ func TestDistributedRWLock_expired(t *testing.T) {
 	testingx.Tags(t, tagx.Docker)
 
 	ctx := t.Context()
-
-	container, err := mongocontainer.Run(ctx, "mongo:8")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = container.Terminate(context.WithoutCancel(ctx)) })
-
-	uri, err := container.ConnectionString(ctx)
-	require.NoError(t, err)
-
-	persistor, err := keelmongo.New(ctx, uri+"test")
-	require.NoError(t, err)
+	persistor := newPersistor(t)
 
 	const expiry = 1500 * time.Millisecond
 
