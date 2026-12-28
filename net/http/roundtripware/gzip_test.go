@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	keelhttp "github.com/foomo/keel/net/http"
@@ -163,6 +164,55 @@ func TestGZipWithLevel(t *testing.T) {
 	assert.Panics(t, func() {
 		roundtripware.GZip(roundtripware.GZipWithLevel(42))
 	})
+}
+
+// TestGZip_resend asserts a compressed request can be sent again if the server
+// closed the reused connection, and that the original request is not changed.
+func TestGZip_resend(t *testing.T) {
+	t.Parallel()
+
+	var (
+		requests atomic.Int32
+		received atomic.Value
+	)
+
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		assert.NoError(t, err)
+
+		// close the connection without a response
+		if requests.Add(1) == 2 {
+			panic(http.ErrAbortHandler)
+		}
+
+		body, err = gunzipString(body)
+		assert.NoError(t, err)
+		received.Store(string(body))
+	}))
+	defer svr.Close()
+
+	client := keelhttp.NewInternalHTTPClient(
+		keelhttp.HTTPClientWithRoundTripware(zaptest.NewLogger(t), roundtripware.GZip()),
+	)
+
+	for range 2 {
+		received.Store("")
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, svr.URL, strings.NewReader(gzipPayload1024))
+		require.NoError(t, err)
+		// allows sending a POST request again
+		req.Header.Set("Idempotency-Key", "test")
+
+		resp, err := client.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+
+		assert.Equal(t, gzipPayload1024, received.Load())
+		assert.Empty(t, req.Header.Get(stdhttp.HeaderContentEncoding.String()))
+		assert.Equal(t, int64(len(gzipPayload1024)), req.ContentLength)
+	}
+
+	assert.Equal(t, int32(3), requests.Load())
 }
 
 func gunzipString(body []byte) ([]byte, error) {

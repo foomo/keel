@@ -113,14 +113,20 @@ func GZip(opts ...GZipOption) RoundTripware {
 					return nil, errors.Wrap(err, "failed to close request body")
 				}
 
-				// Replace the original body with the gzipped body
-				r.Body = io.NopCloser(&buf)
+				// Replace the body with the gzipped body, also if the request is sent
+				// again. A RoundTripper must not change the original request.
+				compressed := buf.Bytes()
+				r = r.Clone(r.Context())
+				r.GetBody = func() (io.ReadCloser, error) {
+					return io.NopCloser(bytes.NewReader(compressed)), nil
+				}
+				r.Body = io.NopCloser(bytes.NewReader(compressed))
 
 				// Set Content-Encoding header to indicate gzip compression
 				r.Header.Set(stdhttp.HeaderContentEncoding.String(), stdhttp.EncodingGzip.String())
 
 				// Optional: Set the Content-Length header
-				cotentLength := buf.Len()
+				cotentLength := len(compressed)
 				r.Header.Set(stdhttp.HeaderContentLength.String(), strconv.Itoa(cotentLength))
 				r.ContentLength = int64(cotentLength)
 			}
