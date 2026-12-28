@@ -21,6 +21,8 @@ permissions:
 jobs:
   test:
     uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ github.event.inputs.tag }}
 
   release:
     needs: test
