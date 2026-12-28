@@ -78,6 +78,7 @@ func New(ctx context.Context, dns string, opts ...Option) (*Persistor, error) {
 	// TODO @franklin add telemetry
 
 	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
 		return nil, errors.Wrap(err, "failed to ping database")
 	}
 
@@ -89,6 +90,7 @@ func New(ctx context.Context, dns string, opts ...Option) (*Persistor, error) {
 	// initialize
 	if o.Init != "" {
 		if _, err := p.db.ExecContext(ctx, o.Init); err != nil {
+			_ = db.Close()
 			return nil, err
 		}
 	}

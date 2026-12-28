@@ -190,6 +190,7 @@ func New(ctx context.Context, uri string, opts ...Option) (*Persistor, error) {
 
 	// test connection
 	if err := client.Ping(ctx, nil); err != nil {
+		_ = client.Disconnect(ctx)
 		return nil, err
 	}
 
