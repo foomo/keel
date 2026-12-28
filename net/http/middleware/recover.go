@@ -12,6 +12,7 @@ import (
 	"runtime/debug"
 
 	"github.com/foomo/keel/log"
+	httplog "github.com/foomo/keel/net/http/log"
 	httputils "github.com/foomo/keel/utils/net/http"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
@@ -43,8 +44,9 @@ func RecoverWithDisablePrintStack(v bool) RecoverOption {
 }
 
 // Recover returns a middleware that recovers panics from the next handler,
-// logs them and responds with 500 Internal Server Error. Panics with
-// [http.ErrAbortHandler] are re-raised.
+// logs them and responds with 500 Internal Server Error. If [Logger] wraps
+// Recover, the error and stack trace are part of its log entry; otherwise they
+// are logged separately. Panics with [http.ErrAbortHandler] are re-raised.
 func Recover(opts ...RecoverOption) keelhttp.Middleware {
 	options := GetDefaultRecoverOptions()
 
@@ -76,8 +78,15 @@ func RecoverWithOptions(opts RecoverOptions) keelhttp.Middleware {
 					}
 
 					ll := log.WithError(l, err)
+
 					if !opts.DisablePrintStack {
-						ll = ll.With(log.Attribute(semconv.ExceptionStacktrace(string(debug.Stack()))))
+						stack := log.Attribute(semconv.ExceptionStacktrace(string(debug.Stack())))
+						// with a labeler the error is logged by the Logger middleware
+						if labeler, ok := httplog.LabelerFromRequest(r); ok {
+							labeler.Add(stack)
+						} else {
+							ll = ll.With(stack)
+						}
 					}
 
 					httputils.InternalServerError(ll, w, r, errors.Wrap(err, "recovering from panic"))

@@ -30,9 +30,12 @@ type (
 		ClaimsHandler JWTClaimsHandler
 		// MissingTokenHandler is called when the request carries no token.
 		MissingTokenHandler JWTMissingTokenHandler
-		// InvalidTokenHandler is called when a token parses but is not valid.
+		// InvalidTokenHandler is called when a token parses without error but is
+		// not marked as valid. The token parser reports invalid tokens as errors,
+		// so they reach ErrorHandler instead.
 		InvalidTokenHandler JWTInvalidTokenHandler
-		// ErrorHandler is called when parsing or validating a token fails.
+		// ErrorHandler is called when parsing or validating a token fails, e.g.
+		// because it is malformed, expired or signed with an unknown key.
 		ErrorHandler JWTErrorHandler
 	}
 	// JWTOption configures [JWTOptions].
@@ -43,15 +46,16 @@ type (
 	// JWTClaimsHandler is called with the claims of a valid token and reports
 	// whether the request continues, with the claims in its context.
 	JWTClaimsHandler func(*zap.Logger, http.ResponseWriter, *http.Request, gojwt.Claims) bool
-	// JWTErrorHandler is called when parsing a token fails and reports whether
-	// the request continues without claims.
+	// JWTErrorHandler is called when parsing or validating a token fails and
+	// reports whether the request continues without claims.
 	JWTErrorHandler func(*zap.Logger, http.ResponseWriter, *http.Request, error) bool
 	// JWTMissingTokenHandler is called when the request carries no token. It
 	// returns optional claims to store in the context and reports whether the
 	// request continues.
 	JWTMissingTokenHandler func(*zap.Logger, http.ResponseWriter, *http.Request) (gojwt.Claims, bool)
-	// JWTInvalidTokenHandler is called when a token parses but is not valid
-	// and reports whether the request continues without claims.
+	// JWTInvalidTokenHandler is called when a token parses without error but is
+	// not marked as valid and reports whether the request continues without
+	// claims. See [JWTOptions.InvalidTokenHandler].
 	JWTInvalidTokenHandler func(*zap.Logger, http.ResponseWriter, *http.Request, *gojwt.Token) bool
 )
 
@@ -146,7 +150,8 @@ func JWTWithErrorHandler(v JWTErrorHandler) JWTOption {
 	}
 }
 
-// JWTWithSetContext sets [JWTOptions.SetContext]. Defaults to true.
+// JWTWithSetContext sets [JWTOptions.SetContext]. Defaults to true. Setting it to
+// false disables the validation of tokens, not only storing their claims.
 func JWTWithSetContext(v bool) JWTOption {
 	return func(o *JWTOptions) {
 		o.SetContext = v
@@ -158,6 +163,10 @@ func JWTWithSetContext(v bool) JWTOption {
 // whose context already holds a value for contextKey are passed on unchanged.
 // A failing [TokenProvider] is answered with 400 Bad Request; all other
 // outcomes are delegated to the handlers in [JWTOptions].
+//
+// By default requests without a token are passed on. Use
+// [JWTWithMissingTokenHandler] with [RequiredJWTMissingTokenHandler] to require
+// one.
 func JWT(v *jwt.JWT, contextKey any, opts ...JWTOption) keelhttp.Middleware {
 	options := GetDefaultJWTOptions()
 
