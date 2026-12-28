@@ -62,6 +62,24 @@ func TestHTTPStartFreePort(t *testing.T) {
 	require.NoError(t, <-done)
 }
 
+// TestHTTPHealthzAfterServerClose asserts the service does not report healthy once
+// the server stopped serving without a graceful shutdown.
+func TestHTTPHealthzAfterServerClose(t *testing.T) {
+	t.Parallel()
+
+	s := service.NewHTTP(zaptest.NewLogger(t), "closed", "localhost:0", http.NewServeMux())
+
+	done := make(chan error, 1)
+	go func() { done <- s.Start(t.Context()) }()
+
+	require.Eventually(t, func() bool { return s.Healthz() == nil }, 5*time.Second, 10*time.Millisecond,
+		"service must report healthy once it is listening")
+
+	require.NoError(t, s.Server().Close())
+	require.NoError(t, <-done)
+	require.ErrorIs(t, s.Healthz(), service.ErrServiceNotRunning)
+}
+
 func _ExampleNewHTTP() {
 	svr := keel.NewServer(
 		keel.WithLogger(zap.NewExample()),
