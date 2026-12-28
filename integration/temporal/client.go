@@ -120,7 +120,8 @@ func NewClient(ctx context.Context, endpoint string, opts ...ClientOption) (clie
 		// Temporal's NamespaceClient.Describe returns *serviceerror.NamespaceNotFound on current
 		// servers; older servers returned *serviceerror.NotFound. Both are treated as "missing".
 		if goerrors.AsAnyType(err, &serviceerror.NotFound{}, &serviceerror.NamespaceNotFound{}) {
-			if err := nsc.Register(ctx, o.RegisterNamespace); err != nil {
+			// another client may have registered the namespace in the meantime
+			if err := nsc.Register(ctx, o.RegisterNamespace); err != nil && !goerrors.AsAnyType(err, &serviceerror.NamespaceAlreadyExists{}) {
 				return nil, errors.Wrap(err, "failed to register temporal namespace")
 			}
 		} else if err != nil {
