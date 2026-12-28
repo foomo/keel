@@ -16,8 +16,8 @@ func NewActivityError(msg string, err error, details ...any) error {
 	return temporal.NewNonRetryableApplicationError(msg, ActivityErrorType, err, details...)
 }
 
-// IsErrorType reports whether err wraps a [temporal.ApplicationError] of the
-// given errorType.
+// IsErrorType reports whether the first [temporal.ApplicationError] in err's
+// chain has the given errorType.
 func IsErrorType(err error, errorType string) bool {
 	if applicationErr := AsApplicationError(err); applicationErr != nil && applicationErr.Type() == errorType {
 		return true

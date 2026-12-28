@@ -113,7 +113,9 @@ func MustNewEmbeddedServer(opts ...options.Option[*EmbeddedServer]) *EmbeddedSer
 // ~ Getter
 // ------------------------------------------------------------------------------------------------
 
-// ClientURL returns the URL clients should dial.
+// ClientURL returns the URL built from the configured host and port. Use
+// ClientURL of [EmbeddedServer.Server] if the port is chosen by the server or host
+// or port are changed through [EmbeddedServerWithNatsOptions].
 func (s *EmbeddedServer) ClientURL() string {
 	return s.clientURL
 }
@@ -128,7 +130,8 @@ func (s *EmbeddedServer) Server() *server.Server {
 // ------------------------------------------------------------------------------------------------
 
 // Start starts the server and blocks until it shuts down. It returns an error
-// if the server is not ready for connections within 5 seconds.
+// if the server is not ready for connections within 5 seconds. ctx is ignored; use
+// [EmbeddedServer.Close] to stop the server.
 func (s *EmbeddedServer) Start(ctx context.Context) error {
 	s.server.Start()
 
