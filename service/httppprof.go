@@ -3,6 +3,7 @@ package service
 import (
 	"net/http"
 	"net/http/pprof"
+	"strings"
 
 	pyroscope_pprof "github.com/grafana/pyroscope-go/http/pprof"
 	"go.uber.org/zap"
@@ -21,7 +22,15 @@ var (
 // pprof handler.
 func NewHTTPPProf(l *zap.Logger, name, addr, path string) *HTTP {
 	handler := http.NewServeMux()
-	handler.HandleFunc(path+"/", pprof.Index)
+	handler.HandleFunc(path+"/", func(w http.ResponseWriter, r *http.Request) {
+		// pprof.Index only finds profiles below /debug/pprof/
+		if profile := strings.TrimPrefix(r.URL.Path, path+"/"); profile != "" {
+			pprof.Handler(profile).ServeHTTP(w, r)
+			return
+		}
+
+		pprof.Index(w, r)
+	})
 	handler.HandleFunc(path+"/cmdline", pprof.Cmdline)
 	handler.HandleFunc(path+"/profile", pyroscope_pprof.Profile)
 	handler.HandleFunc(path+"/symbol", pprof.Symbol)
