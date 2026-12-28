@@ -253,6 +253,20 @@ rules: [this is not valid yaml`)
 		assert.Contains(t, err.Error(), "decode")
 	})
 
+	t.Run("unknown key", func(t *testing.T) {
+		t.Parallel()
+
+		path := writeRBACConfig(t, `
+defaultPolicy: deny
+rules:
+  - path: "/api/admin/*"
+    allowRole: [admin]
+`)
+		_, err := rbac.LoadConfigFromFile(path)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "allowRole")
+	})
+
 	t.Run("empty rules", func(t *testing.T) {
 		t.Parallel()
 

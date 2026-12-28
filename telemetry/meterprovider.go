@@ -2,8 +2,6 @@ package telemetry
 
 import (
 	"context"
-	"encoding/json"
-	"os"
 
 	"github.com/foomo/keel/env"
 	otelhost "go.opentelemetry.io/contrib/instrumentation/host"
@@ -32,12 +30,10 @@ func NewNoopMeterProvider() metric.MeterProvider {
 // metrics to stdout and installs it as the global meter provider. Output
 // formatting is controlled by OTEL_EXPORTER_STDOUT_PRETTY_PRINT and
 // OTEL_EXPORTER_STDOUT_TIMESTAMPS, both defaulting to true; opts are passed
-// to the exporter.
+// to the exporter, e.g. [stdoutmetric.WithWriter] to write elsewhere.
 func NewStdOutMeterProvider(ctx context.Context, opts ...stdoutmetric.Option) (metric.MeterProvider, error) {
 	if env.GetBool("OTEL_EXPORTER_STDOUT_PRETTY_PRINT", true) {
-		enc := json.NewEncoder(os.Stdout)
-		enc.SetIndent("", "  ")
-		opts = append(opts, stdoutmetric.WithEncoder(enc))
+		opts = append(opts, stdoutmetric.WithPrettyPrint())
 	}
 
 	if !env.GetBool("OTEL_EXPORTER_STDOUT_TIMESTAMPS", true) {

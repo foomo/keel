@@ -152,6 +152,9 @@ func CollectionWithCommitQuorumVotingMembers(v context.Context) CollectionOption
 // NewCollection returns a [Collection] for name in db, registers it for
 // [Readme] and synchronously creates any configured indexes. It returns an
 // error if index creation fails. It is safe for concurrent use.
+//
+// Index creation has no timeout unless [CollectionWithIndexesMaxTime] is set and
+// blocks other calls of NewCollection and [Readme].
 func NewCollection(db *mongo.Database, name string, opts ...CollectionOption) (*Collection, error) {
 	o := DefaultCollectionOptions()
 	for _, opt := range opts {
@@ -257,6 +260,9 @@ func (c *Collection) Exists(ctx context.Context, id string) (bool, error) {
 // update only matches the previous version and fails with
 // [keelpersistence.ErrDirtyWrite] if none matches. Other entities are
 // upserted by id. It returns an error if id is empty or entity is nil.
+//
+// Inserts use the ID of entity instead of id. Version and timestamps of entity are
+// changed even if the write fails, so reload it before retrying.
 func (c *Collection) Upsert(ctx context.Context, id string, entity Entity) error {
 	if id == "" {
 		return errors.New("id must not be empty")
@@ -275,13 +281,15 @@ func (c *Collection) Upsert(ctx context.Context, id string, entity Entity) error
 
 	if v, ok := entity.(EntityWithVersion); ok {
 		currentVersion := v.GetVersion()
+		if currentVersion == 0 {
+			// insert the new document, which increments the version
+			return c.Insert(ctx, entity)
+		}
+
 		// increment version
 		v.IncreaseVersion()
 
-		if currentVersion == 0 {
-			// insert the new document
-			return c.Insert(ctx, entity)
-		} else if err := c.collection.FindOneAndUpdate(
+		if err := c.collection.FindOneAndUpdate(
 			ctx,
 			bson.D{bson.E{Key: "id", Value: id}, bson.E{Key: "version", Value: currentVersion}},
 			bson.D{bson.E{Key: "$set", Value: entity}},
@@ -307,8 +315,9 @@ func (c *Collection) Upsert(ctx context.Context, id string, entity Entity) error
 // same timestamp and version rules as [Collection.Upsert] using each
 // entity's ID. The bulk write does not report dirty writes per document, so
 // [keelpersistence.ErrDirtyWrite] is returned when fewer versioned documents
-// matched or were modified than expected. It returns an error if any entity
-// is nil or has an empty ID.
+// matched or were modified than expected. As the counts cover the whole batch, do
+// not mix versioned and unversioned entities. It returns an error if entities is
+// empty or any entity is nil or has an empty ID.
 func (c *Collection) UpsertMany(ctx context.Context, entities []Entity) error {
 	var (
 		versionUpserts int64
@@ -410,7 +419,8 @@ func (c *Collection) Insert(ctx context.Context, entity Entity) error {
 }
 
 // InsertMany inserts entities, applying the same rules as [Collection.Insert]
-// to each. It returns an error if any entity is nil or has an empty ID.
+// to each. It returns an error if entities is empty or any entity is nil or has an
+// empty ID.
 func (c *Collection) InsertMany(ctx context.Context, entities []Entity) error {
 	inserts := make([]any, len(entities))
 	for i, entity := range entities {

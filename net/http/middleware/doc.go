@@ -15,6 +15,7 @@
 // Configurable middlewares follow the same pattern: Xxx(opts ...XxxOption)
 // applies functional options to the defaults returned by GetDefaultXxxOptions
 // and delegates to XxxWithOptions, which takes a fully populated XxxOptions.
+// The defaults of [GZip] are held by the variable [DefaultGZipOptions] instead.
 //
 // # Middlewares
 //

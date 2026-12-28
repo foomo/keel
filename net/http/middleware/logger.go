@@ -47,6 +47,9 @@ func GetDefaultLoggerOptions() LoggerOptions {
 // Logger returns a middleware that logs one entry per request once the
 // handler returns. The entry carries request fields, duration, status code,
 // response size and any labeler fields; its level depends on the status code.
+//
+// No entry is logged if the next handler panics. List [Recover] before Logger to
+// log such requests with status 500.
 func Logger(opts ...LoggerOption) keelhttp.Middleware {
 	options := GetDefaultLoggerOptions()
 

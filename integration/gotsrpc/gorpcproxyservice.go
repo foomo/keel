@@ -2,44 +2,47 @@ package gotsrpc
 
 import (
 	"context"
+	"sync"
 )
 
 // GoRPCProxyService runs a [GoRPCProxy] for the lifetime of a service.
 type GoRPCProxyService struct {
-	proxy  GoRPCProxy
-	cancel context.CancelFunc
+	proxy GoRPCProxy
+	done  chan struct{}
+	once  sync.Once
 }
 
 // NewGoRPCProxyService returns a service wrapping proxy.
 func NewGoRPCProxyService(proxy GoRPCProxy) *GoRPCProxyService {
 	return &GoRPCProxyService{
 		proxy: proxy,
+		done:  make(chan struct{}),
 	}
 }
 
 // Start starts the proxy and blocks until ctx is canceled or [GoRPCProxyService.Close]
-// is called, then stops the proxy and returns the context error. If the proxy
-// fails to start, its error is returned immediately.
+// is called, then stops the proxy and returns nil. If the proxy fails to start,
+// its error is returned immediately.
 func (s *GoRPCProxyService) Start(ctx context.Context) error {
-	ctx, cancel := context.WithCancel(ctx)
-
-	s.cancel = cancel
 	if err := s.proxy.Start(); err != nil {
 		return err
 	}
 
-	<-ctx.Done()
+	select {
+	case <-ctx.Done():
+	case <-s.done:
+	}
+
 	s.proxy.Stop()
 
-	return ctx.Err()
+	return nil
 }
 
-// Close unblocks a running [GoRPCProxyService.Start]. It always returns nil.
+// Close stops the service. A [GoRPCProxyService.Start] called afterwards returns at once, so
+// the service cannot be restarted. It always returns nil and may be called more
+// than once.
 func (s *GoRPCProxyService) Close(ctx context.Context) error {
-	if s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
-	}
+	s.once.Do(func() { close(s.done) })
 
 	return nil
 }

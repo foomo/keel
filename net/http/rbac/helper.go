@@ -1,6 +1,7 @@
 package rbac
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 
@@ -17,10 +18,11 @@ import (
 //	    allowRoles: [admin]
 //	    denyRoles:  [visitor]
 //
-// LoadConfigFromFile only decodes the YAML; semantic errors (empty
-// paths, duplicate paths, an unknown DefaultPolicy) surface from
-// [NewMatcher]. Keeping load and validation separate lets callers
-// inspect the raw decoded shape before committing to a matcher.
+// Unknown keys are an error, since a misspelled allowRoles would make its
+// path public. Semantic errors (empty paths, duplicate paths, an unknown
+// DefaultPolicy) surface from [NewMatcher]. Keeping load and validation
+// separate lets callers inspect the raw decoded shape before committing to a
+// matcher.
 func LoadConfigFromFile(path string) (Config, error) {
 	var cfg Config
 
@@ -29,7 +31,10 @@ func LoadConfigFromFile(path string) (Config, error) {
 		return cfg, fmt.Errorf("rbac: read %q: %w", path, err)
 	}
 
-	if err := yaml.Unmarshal(raw, &cfg); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	dec.KnownFields(true)
+
+	if err := dec.Decode(&cfg); err != nil {
 		return cfg, fmt.Errorf("rbac: decode %q: %w", path, err)
 	}
 

@@ -59,7 +59,8 @@ func HTTPClientWithCheckRedirect(o func(req *http.Request, via []*http.Request) 
 }
 
 // HTTPClientWithoutCrossHostRedirects stops the client following a redirect to a
-// different host, and caps redirect depth at v. When either limit is hit the
+// different host, and sends at most v requests including the original one, so
+// v-1 redirects are followed. When either limit is hit the
 // last response is returned with its body unclosed, as for
 // [http.ErrUseLastResponse].
 func HTTPClientWithoutCrossHostRedirects(v int) HTTPClientOption {
@@ -140,9 +141,8 @@ func HTTPClientWithMaxIdleConns(o int) HTTPClientOption {
 
 // HTTPClientWithMaxIdleConnsPerHost caps pooled idle connections per host.
 //
-// The net/http default is 2, which serializes concurrent calls and causes
-// constant dial churn. For in-cluster upstreams it also concentrates all load
-// on two pods, because kube-proxy chooses a backend per connection.
+// The net/http default is 2. Concurrent calls beyond that dial new connections
+// that are closed after use, which causes constant dial churn.
 func HTTPClientWithMaxIdleConnsPerHost(o int) HTTPClientOption {
 	return httpTransportOption("HTTPClientWithMaxIdleConnsPerHost", func(t *http.Transport) {
 		t.MaxIdleConnsPerHost = o
@@ -275,7 +275,7 @@ func HTTPClientWithRoundTripware(l *zap.Logger, roundTripware ...roundtripware.R
 // If a retrying round tripper is also in play, put telemetry outermost so it
 // reports one span per logical call rather than one per attempt.
 //
-// Spans are named "HTTP GET" by default. Pass [otelhttp.WithSpanNameFormatter]
+// Spans are named after the method by default, e.g. "GET". Pass [otelhttp.WithSpanNameFormatter]
 // returning "{method} {url.template}" (e.g. "GET /prices/{sku}"); never use
 // the URL path, as it makes span names unbounded.
 func HTTPClientWithTelemetry(opts ...otelhttp.Option) HTTPClientOption {

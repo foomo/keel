@@ -1,6 +1,8 @@
 package jetstream
 
 import (
+	"maps"
+
 	"github.com/nats-io/nats.go"
 )
 
@@ -35,7 +37,7 @@ func (s *Publisher) Subject() string {
 }
 
 // NewMsg marshals v and returns a message addressed to [Publisher.Subject]
-// carrying the publisher's header. It returns the marshal error, if any.
+// carrying a copy of the publisher's header. It returns the marshal error, if any.
 func (s *Publisher) NewMsg(v any) (*nats.Msg, error) {
 	data, err := s.Marshal(v)
 	if err != nil {
@@ -44,8 +46,9 @@ func (s *Publisher) NewMsg(v any) (*nats.Msg, error) {
 
 	msg := &nats.Msg{
 		Subject: s.Subject(),
-		Header:  s.header,
-		Data:    data,
+		// publish options such as nats.MsgId write to the header
+		Header: maps.Clone(s.header),
+		Data:   data,
 	}
 
 	return msg, nil

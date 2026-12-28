@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
@@ -41,7 +42,8 @@ func GetDefaultTelemetryOptions() TelemetryOptions {
 // Telemetry returns a middleware that instruments the handler with
 // [otelhttp.NewHandler]. It optionally injects the trace context into the
 // response headers and, for sampled spans, adds the trace and span IDs to the
-// request's log labeler.
+// request's log labeler. Query strings are redacted in the span, as they may
+// contain secrets.
 func Telemetry(opts ...TelemetryOption) keelhttp.Middleware {
 	options := GetDefaultTelemetryOptions()
 
@@ -88,6 +90,11 @@ func TelemetryWithOptions(opts TelemetryOptions) keelhttp.Middleware {
 			span := trace.SpanFromContext(r.Context())
 			if span.IsRecording() {
 				span.AddEvent("Telemetry")
+
+				// otelhttp records the query string, which may contain secrets
+				if r.URL.RawQuery != "" {
+					span.SetAttributes(semconv.URLQuery("REDACTED"))
+				}
 			}
 
 			if opts.InjectPropagationHeader {

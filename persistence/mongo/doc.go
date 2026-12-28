@@ -14,8 +14,10 @@
 // [Collection] stores documents keyed by an "id" field. Entities implementing
 // [EntityWithTimestamps] get their timestamps maintained on write, and
 // entities implementing [EntityWithVersion] get optimistic locking:
-// conflicting writes fail with [keelpersistence.ErrDirtyWrite]. Lookups of
-// missing documents fail with [keelpersistence.ErrNotFound].
+// conflicting updates fail with [keelpersistence.ErrDirtyWrite], and conflicting
+// inserts fail with a duplicate key error, which requires a unique index on "id".
+// Lookups of a single missing document fail with [keelpersistence.ErrNotFound];
+// [Collection.Find] and [Collection.FindIterate] succeed without results.
 //
 // # Distributed lock
 //

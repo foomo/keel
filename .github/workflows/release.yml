@@ -10,12 +10,19 @@ on:
         description: Release tag
         required: true
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
 permissions:
   contents: read
 
 jobs:
   test:
     uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ github.event.inputs.tag }}
 
   release:
     needs: test
@@ -28,23 +35,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       # https://github.com/jdx/mise-action/releases
       - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-
-      # https://github.com/actions/setup-go/releases
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          check-latest: true
-          go-version-file: go.mod
+          cache: false
 
-      # https://github.com/goreleaser/goreleaser-action/releases
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: '~> v2'
-          args: release --clean
+      # installed by mise, so the version is pinned in .mise.toml
+      - name: Run goreleaser
+        run: goreleaser release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create submodule tags
-        run: make tag.submodules TAG=${{ github.event.inputs.tag || github.ref_name }}
+        run: make tag.submodules
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}

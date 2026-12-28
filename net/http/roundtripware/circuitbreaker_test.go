@@ -462,3 +462,137 @@ func TestCircuitBreakerTimeout(t *testing.T) {
 
 	require.ErrorIs(t, err, roundtripware.ErrCircuitBreaker)
 }
+
+// TestCircuitBreakerHalfOpenWithoutResult asserts the circuit breaker recovers
+// if the request sent in the half-open state is ignored or panics.
+func TestCircuitBreakerHalfOpenWithoutResult(t *testing.T) {
+	t.Parallel()
+
+	for _, mode := range []string{"ignore", "panic"} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+
+			const timeout = 50 * time.Millisecond
+
+			current := "fail"
+
+			rt := roundtripware.NewRoundTripper(zaptest.NewLogger(t),
+				roundtripware.RoundTripperFunc(func(*http.Request) (*http.Response, error) {
+					switch current {
+					case "fail":
+						return nil, errors.New("fail")
+					case "panic":
+						panic("boom")
+					default:
+						return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody}, nil
+					}
+				}),
+				roundtripware.CircuitBreaker(
+					&roundtripware.CircuitBreakerSettings{
+						Timeout:     timeout,
+						ReadyToTrip: func(gobreaker.Counts) bool { return true },
+					},
+					roundtripware.CircuitBreakerWithIsSuccessful(func(err error, _ *http.Request, _ *http.Response) error {
+						if current == "ignore" {
+							return roundtripware.ErrIgnoreSuccessfulness
+						}
+
+						return err
+					}, false, false),
+				),
+			)
+
+			do := func() error {
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://localhost", nil)
+				require.NoError(t, err)
+
+				resp, err := rt.RoundTrip(req)
+				if resp != nil {
+					require.NoError(t, resp.Body.Close())
+				}
+
+				return err
+			}
+
+			// trip the circuit breaker
+			require.Error(t, do())
+			require.ErrorIs(t, do(), roundtripware.ErrCircuitBreaker)
+			time.Sleep(2 * timeout)
+
+			// half-open request without a result
+			current = mode
+			if mode == "panic" {
+				require.Panics(t, func() { _ = do() })
+			} else {
+				require.NoError(t, do())
+			}
+
+			current = "ok"
+
+			require.ErrorIs(t, do(), roundtripware.ErrCircuitBreaker)
+			time.Sleep(2 * timeout)
+			require.NoError(t, do())
+		})
+	}
+}
+
+// TestCircuitBreakerBrokenResponse asserts responses whose body cannot be read count
+// as failures, unless the callback ignores the error.
+func TestCircuitBreakerBrokenResponse(t *testing.T) {
+	t.Parallel()
+
+	const attempts = 5
+
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		// announce more than is sent, so the server drops the connection
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte("partial"))
+	}))
+	defer svr.Close()
+
+	for name, tt := range map[string]struct {
+		result func(err error) error
+		want   error
+	}{
+		"failure": {
+			result: func(err error) error { return err },
+			want:   roundtripware.ErrCircuitBreaker,
+		},
+		"ignored": {
+			result: func(error) error { return roundtripware.ErrIgnoreSuccessfulness },
+			want:   io.ErrUnexpectedEOF,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := keelhttp.NewInternalHTTPClient(keelhttp.HTTPClientWithRoundTripware(zaptest.NewLogger(t),
+				roundtripware.CircuitBreaker(
+					&roundtripware.CircuitBreakerSettings{
+						Timeout:     time.Minute,
+						ReadyToTrip: func(counts gobreaker.Counts) bool { return counts.ConsecutiveFailures >= attempts },
+					},
+					roundtripware.CircuitBreakerWithIsSuccessful(func(err error, _ *http.Request, _ *http.Response) error {
+						return tt.result(err)
+					}, false, true),
+				),
+			))
+
+			do := func() error {
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, svr.URL, nil)
+				require.NoError(t, err)
+
+				resp, err := client.Do(req)
+				if resp != nil {
+					require.NoError(t, resp.Body.Close())
+				}
+
+				return err
+			}
+
+			for range attempts {
+				require.ErrorIs(t, do(), io.ErrUnexpectedEOF)
+			}
+
+			require.ErrorIs(t, do(), tt.want)
+		})
+	}
+}

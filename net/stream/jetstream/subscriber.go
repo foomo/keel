@@ -45,8 +45,12 @@ func (s *Subscriber) SubOpts(opts ...nats.SubOpt) []nats.SubOpt {
 }
 
 // Subscribe creates an asynchronous subscription that calls handler for each
-// message with a background context and the stream's logger. Handler errors
-// are logged. opts are appended to the subscriber's defaults.
+// message with a background context and the stream's logger. opts are appended to
+// the subscriber's defaults.
+//
+// Handler errors are only logged: the message is acknowledged and not delivered
+// again. To have it redelivered, call [nats.Msg.NakWithDelay] in handler before
+// returning, and limit the number of deliveries with [nats.MaxDeliver].
 func (s *Subscriber) Subscribe(handler stream.MsgHandler, opts ...nats.SubOpt) (*nats.Subscription, error) {
 	return s.JS().Subscribe(s.Subject(), func(msg *nats.Msg) {
 		ctx := context.Background()

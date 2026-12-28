@@ -42,7 +42,7 @@ func (a *Assertions) InlineJSONEq(actual any, msgAndArgs ...any) {
 		a.t.Fatal("failed to marshal json", log.FError(err))
 	}
 
-	if expected, ok := keeltest.Inline(a.t, 2, string(actualBytes)); ok {
+	if expected, ok := keeltest.Inline(a.t, 2, "%s", actualBytes); ok {
 		require.Equal(a.t, string(pretty.Pretty([]byte(expected))), string(pretty.Pretty(actualBytes)), msgAndArgs...)
 	}
 }
