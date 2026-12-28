@@ -55,7 +55,8 @@ type (
 
 // WithOtelEnabled sets whether OpenTelemetry instrumentation is enabled.
 // Defaults to the OTEL_MONGO_ENABLED environment variable, falling back to
-// OTEL_ENABLED, or false.
+// OTEL_ENABLED, or false. If enabled, it replaces a command monitor set via
+// [WithClientOptions].
 func WithOtelEnabled(v bool) Option {
 	return func(o *Options) {
 		o.OtelEnabled = v
@@ -76,7 +77,9 @@ func WithClientOptions(v ...ClientOption) Option {
 	}
 }
 
-// WithClientLogger routes the driver's log output to the given zap logger.
+// WithClientLogger routes the driver's log output to the given zap logger. The
+// driver logs nothing by default; also set a level with
+// [WithClientLoggerComponentLevel].
 func WithClientLogger(v *zap.Logger) Option {
 	return func(o *Options) {
 		o.ClientLoggerOptions = append(o.ClientLoggerOptions, func(o *options.LoggerOptions) {

@@ -6,14 +6,13 @@ import (
 )
 
 const (
-	// defaultDistributedRWLockExclusiveTTL auto-releases an exclusive lock if the holder crashes
-	// mid-run. It must exceed the holder's run timeout.
+	// defaultDistributedRWLockExclusiveTTL is the lifetime of an exclusive lock whose holder
+	// crashes mid-run. It must exceed the holder's run timeout.
 	defaultDistributedRWLockExclusiveTTL = 15 * time.Minute
-	// defaultDistributedRWLockSharedTTL auto-releases a shared lock if the holder dies mid-flight.
+	// defaultDistributedRWLockSharedTTL is the lifetime of a shared lock whose holder dies mid-flight.
 	// Generous, since a shared holder's work can take a while.
 	defaultDistributedRWLockSharedTTL = 10 * time.Minute
-	// defaultDistributedRWLockDrainWait/defaultDrainTimeout bound how long AcquireExclusive retries
-	// to let in-flight shared locks drain before giving up for this round.
+	// defaultDistributedRWLockDrainWait is the interval between AcquireExclusive retries.
 	defaultDistributedRWLockDrainWait = 1 * time.Second
 	// defaultDistributedRWLockDrainTimeout bounds the maximum time AcquireExclusive retries for shared locks to drain.
 	defaultDistributedRWLockDrainTimeout = 60 * time.Second
@@ -21,7 +20,8 @@ const (
 
 // DistributedRWLockConfig configures a coordinated shared/exclusive lock. CollectionName and
 // ResourceName are required; the durations and TTLs fall back to defaults when
-// left at their zero value.
+// left at their zero value. TTLs are truncated to whole seconds; a TTL below one
+// second never expires.
 type DistributedRWLockConfig struct {
 	// CollectionName is the dedicated Mongo collection holding the lock documents.
 	CollectionName string

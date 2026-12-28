@@ -24,8 +24,9 @@ type DistributedRWLock struct {
 
 // NewDistributedRWLock builds the lock on the configured collection of
 // persistor. It returns an error if cfg lacks CollectionName or ResourceName.
-// The lock's indexes are not created; call
-// [DistributedRWLock.CreateIndexes] to ensure they exist.
+//
+// The lock's indexes are not created. Call [DistributedRWLock.CreateIndexes]
+// before the first use: without its unique index the lock excludes nobody.
 func NewDistributedRWLock(persistor *Persistor, cfg DistributedRWLockConfig) (*DistributedRWLock, error) {
 	cfg, err := cfg.normalized()
 	if err != nil {
@@ -56,8 +57,8 @@ func (l *DistributedRWLock) CreateIndexes(ctx context.Context) error {
 }
 
 // AcquireShared takes a shared lock. It returns (false, nil) when the exclusive
-// lock is held — the caller should reject the request — and (true, nil) on
-// success. Multiple shared holders are allowed concurrently, each with its own
+// lock is held or lockID already holds a shared lock — the caller should reject
+// the request — and (true, nil) on success. Multiple shared holders are allowed concurrently, each with its own
 // lockID. If blocked, it removes expired locks from the collection and tries
 // once more.
 func (l *DistributedRWLock) AcquireShared(ctx context.Context, lockID string) (bool, error) {
@@ -117,6 +118,7 @@ func (l *DistributedRWLock) AcquireExclusive(ctx context.Context, lockID string)
 }
 
 // Release releases the lock held under lockID (shared or exclusive).
+// It returns nil if no lock is held under lockID.
 func (l *DistributedRWLock) Release(ctx context.Context, lockID string) error {
 	if _, err := l.client.Unlock(ctx, lockID); err != nil {
 		return fmt.Errorf("distributedreadwritelock: unlock: %w", err)
