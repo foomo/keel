@@ -22,11 +22,11 @@ type Exporter struct {
 	shutdown atomic.Bool
 }
 
-// New returns an [Exporter] writing to logger. The returned error is always
-// nil.
+// New returns an [Exporter] writing to logger. Exported records never panic or
+// exit the program, whatever their severity. The returned error is always nil.
 func New(logger *zap.Logger) (*Exporter, error) {
 	e := Exporter{
-		logger: logger,
+		logger: logger.WithOptions(zap.WithPanicHook(continueHook{}), zap.WithFatalHook(continueHook{})),
 	}
 
 	return &e, nil
@@ -99,26 +99,33 @@ func (e *Exporter) export(r sdklog.Record) {
 	e.logger.Log(convertLevel(r.Severity()), r.Body().String(), fields...)
 }
 
-// convertLevel maps an OpenTelemetry severity to a zap level. Only the base
-// severities (e.g. SeverityInfo, not SeverityInfo2) are mapped; all others
-// return zapcore.InvalidLevel.
+// continueHook lets the program continue after a panic or fatal entry.
+// [zapcore.WriteThenNoop] cannot be used, as zap replaces it with the default.
+type continueHook struct{}
+
+// OnWrite implements [zapcore.CheckWriteHook] and does nothing.
+func (continueHook) OnWrite(*zapcore.CheckedEntry, []zapcore.Field) {}
+
+// convertLevel maps an OpenTelemetry severity to a zap level. Trace and debug
+// severities map to debug, undefined and info severities to info, and
+// SeverityFatal1 to SeverityFatal4 to dpanic, panic, fatal and fatal.
 func convertLevel(level log.Severity) zapcore.Level {
-	switch level {
-	case log.SeverityDebug:
-		return zapcore.DebugLevel
-	case log.SeverityInfo:
+	switch {
+	case level == log.SeverityUndefined:
 		return zapcore.InfoLevel
-	case log.SeverityWarn:
+	case level <= log.SeverityDebug4:
+		return zapcore.DebugLevel
+	case level <= log.SeverityInfo4:
+		return zapcore.InfoLevel
+	case level <= log.SeverityWarn4:
 		return zapcore.WarnLevel
-	case log.SeverityError:
+	case level <= log.SeverityError4:
 		return zapcore.ErrorLevel
-	case log.SeverityFatal1:
+	case level == log.SeverityFatal1:
 		return zapcore.DPanicLevel
-	case log.SeverityFatal2:
+	case level == log.SeverityFatal2:
 		return zapcore.PanicLevel
-	case log.SeverityFatal3:
-		return zapcore.FatalLevel
 	default:
-		return zapcore.InvalidLevel
+		return zapcore.FatalLevel
 	}
 }

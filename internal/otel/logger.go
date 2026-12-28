@@ -51,12 +51,17 @@ func (l Logger) WithName(name string) logr.LogSink {
 	return NewLogger(l.l.Named(name))
 }
 
-// fields converts alternating keys and values to zap fields. It expects an
-// even number of elements.
+// fields converts alternating keys and values to zap fields. A trailing key
+// without a value is logged with the value "<no-value>".
 func (l Logger) fields(keysAndValues []any) []zap.Field {
-	ret := make([]zap.Field, 0, len(keysAndValues)/2)
+	ret := make([]zap.Field, 0, (len(keysAndValues)+1)/2)
 	for i := 0; i < len(keysAndValues); i += 2 {
-		ret = append(ret, zap.Any(fmt.Sprintf("%v", keysAndValues[i]), keysAndValues[i+1]))
+		var value any = "<no-value>"
+		if i+1 < len(keysAndValues) {
+			value = keysAndValues[i+1]
+		}
+
+		ret = append(ret, zap.Any(fmt.Sprintf("%v", keysAndValues[i]), value))
 	}
 
 	return ret
