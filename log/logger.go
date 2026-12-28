@@ -1,6 +1,8 @@
 package log
 
 import (
+	"fmt"
+
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -15,13 +17,41 @@ var (
 	atomicLevel = zap.NewAtomicLevelAt(zap.InfoLevel)
 )
 
-// init installs a logger configured from LOG_LEVEL (default "info") and
-// LOG_FORMAT (default "json") as the zap global logger.
+// Defaults of LOG_LEVEL and LOG_FORMAT.
+const (
+	defaultLevel  = "info"
+	defaultFormat = "json"
+)
+
+// init installs a logger configured from LOG_LEVEL and LOG_FORMAT as the zap
+// global logger. It must not panic on invalid values, as this would stop the
+// program before main.
 func init() {
-	zap.ReplaceGlobals(NewLogger(
-		env.Get("LOG_LEVEL", "info"),
-		env.Get("LOG_FORMAT", "json"),
-	))
+	level := env.Get("LOG_LEVEL", defaultLevel)
+	format := env.Get("LOG_FORMAT", defaultFormat)
+
+	if format == "" {
+		format = defaultFormat
+	}
+
+	var warnings []string
+
+	if _, err := zapcore.ParseLevel(level); err != nil {
+		warnings = append(warnings, fmt.Sprintf("invalid LOG_LEVEL %q, using %q", level, defaultLevel))
+		level = defaultLevel
+	}
+
+	l, err := newLogger(level, format)
+	if err != nil {
+		warnings = append(warnings, fmt.Sprintf("invalid LOG_FORMAT %q, using %q", format, defaultFormat))
+		l = NewLogger(level, defaultFormat)
+	}
+
+	zap.ReplaceGlobals(l)
+
+	for _, warning := range warnings {
+		l.Warn(warning)
+	}
 }
 
 // NewLogger builds a production zap logger with the given level (e.g. "info")
@@ -32,10 +62,20 @@ func init() {
 // invalid or the logger cannot be built. The result is not installed as the
 // global logger.
 func NewLogger(level, encoding string) *zap.Logger {
+	l, err := newLogger(level, encoding)
+	if err != nil {
+		panic(err)
+	}
+
+	return l
+}
+
+// newLogger is like [NewLogger] but returns an error instead of panicking.
+func newLogger(level, encoding string) (*zap.Logger, error) {
 	config = zap.NewProductionConfig()
 
 	if value, err := zapcore.ParseLevel(level); err != nil {
-		panic(err)
+		return nil, err
 	} else {
 		atomicLevel.SetLevel(value)
 	}
@@ -56,12 +96,7 @@ func NewLogger(level, encoding string) *zap.Logger {
 	config.DisableCaller = env.GetBool("LOG_DISABLE_CALLER", !config.Level.Enabled(zap.DebugLevel))
 	config.DisableStacktrace = env.GetBool("LOG_DISABLE_STACKTRACE", !config.Level.Enabled(zap.DebugLevel))
 
-	logger, err := config.Build()
-	if err != nil {
-		panic(err)
-	}
-
-	return logger
+	return config.Build()
 }
 
 // Logger returns the zap global logger.
