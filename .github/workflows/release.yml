@@ -42,11 +42,9 @@ jobs:
         with:
           cache: false
 
-      # https://github.com/goreleaser/goreleaser-action/releases
-      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          version: '~> v2'
-          args: release --clean
+      # installed by mise, so the version is pinned in .mise.toml
+      - name: Run goreleaser
+        run: goreleaser release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
