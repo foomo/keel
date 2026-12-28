@@ -1,7 +1,9 @@
 package http
 
-// Canonical names of HTTP request and response headers, including common
-// de-facto, Cloudflare, CORS, security and W3C trace context headers.
+// Names of HTTP request and response headers, including common de-facto,
+// Cloudflare, CORS, security and W3C trace context headers. Not all are in the
+// canonical form of [net/http.CanonicalHeaderKey], so use the methods of
+// [net/http.Header] instead of indexing the map.
 const (
 	HeaderAccept              = "Accept"
 	HeaderAcceptEncoding      = "Accept-Encoding"

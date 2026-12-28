@@ -16,6 +16,7 @@
 //
 //   - Context propagation: [RequestID], [SessionID], [TrackingID] and
 //     [Referer] copy values from the request context into request headers.
+//   - Authentication: [BearerToken].
 //   - Resilience: [CircuitBreaker], [Retry] and [Recover].
 //   - Observability: [Logger] and the deprecated [Metric].
 //   - Transport: [GZip].

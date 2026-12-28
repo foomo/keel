@@ -23,7 +23,7 @@ type RoundTripper struct {
 
 // NewRoundTripper returns a RoundTripper that wraps parent with
 // roundTripwares. They are applied in order, so the last one is the outermost
-// and sees a request first.
+// and sees a request first. It panics if parent is nil.
 func NewRoundTripper(l *zap.Logger, parent http.RoundTripper, roundTripwares ...RoundTripware) *RoundTripper {
 	next := parent.RoundTrip
 	for _, roundTripware := range roundTripwares {

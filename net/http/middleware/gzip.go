@@ -25,7 +25,9 @@ type (
 		// MinSize is the minimum response body size in bytes to compress.
 		MinSize int
 		// MaxDecompressedSize caps the number of decompressed request body bytes
-		// accepted (guards against decompression bombs). Zero means unlimited.
+		// accepted (guards against decompression bombs). If set, the whole
+		// decompressed body is read into memory before the handler runs. Zero
+		// means unlimited.
 		MaxDecompressedSize int64
 	}
 	// GZipOption configures [GZipOptions].
@@ -64,7 +66,12 @@ func GZipWithMaxDecompressedSize(v int64) GZipOption {
 // GZip returns a middleware that compresses responses for clients accepting
 // gzip and decompresses request bodies sent with Content-Encoding: gzip. The
 // Content-Encoding and Content-Length request headers are removed for
-// decompressed bodies. Malformed gzip bodies are answered with 400 Bad Request.
+// decompressed bodies.
+//
+// Bodies without a valid gzip header are answered with 400 Bad Request. Data
+// corrupted later is too if MaxDecompressedSize is set; otherwise the handler
+// gets an error when reading the body. The returned middleware panics when
+// applied if the options are invalid.
 func GZip(opts ...GZipOption) keelhttp.Middleware {
 	options := DefaultGZipOptions
 

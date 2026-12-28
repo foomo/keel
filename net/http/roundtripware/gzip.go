@@ -50,8 +50,9 @@ func GZipWithMinSize(v int) GZipOption {
 
 // GZip returns a RoundTripware that gzip-compresses request bodies whose
 // Content-Length is at least MinSize and that are not already gzip encoded,
-// and transparently decompresses gzip responses. It panics if the compression
-// level is invalid.
+// and transparently decompresses gzip and zstd responses. Responses are not
+// decompressed if the request sets Accept-Encoding or Range, or is a HEAD request.
+// It panics if the compression level is invalid.
 func GZip(opts ...GZipOption) RoundTripware {
 	o := DefaultGZipOptions
 
