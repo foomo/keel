@@ -19,7 +19,8 @@ func TracerProvider() trace.TracerProvider {
 	return otel.GetTracerProvider()
 }
 
-// NewNoopTraceProvider creates and returns a no-op tracer provider.
+// NewNoopTraceProvider creates and returns a no-op tracer provider. It is not
+// installed as the global tracer provider.
 func NewNoopTraceProvider() trace.TracerProvider {
 	return noop.NewTracerProvider()
 }

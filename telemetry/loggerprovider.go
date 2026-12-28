@@ -25,7 +25,8 @@ func LoggerProvider() log.LoggerProvider {
 	return otel.GetLoggerProvider()
 }
 
-// NewNoopLoggerProvider returns a no-op [log.LoggerProvider].
+// NewNoopLoggerProvider returns a no-op logger provider. It is not installed
+// as the global logger provider.
 func NewNoopLoggerProvider() log.LoggerProvider {
 	return noop.NewLoggerProvider()
 }
@@ -37,7 +38,8 @@ func NewZapBridgeCore(lp log.LoggerProvider) zapcore.Core {
 }
 
 // NewZapLoggerProvider returns a logger provider that writes OTEL log
-// records to logger and installs it as the global logger provider.
+// records to logger and installs it as the global logger provider. Fatal
+// records are written like all others; they neither panic nor exit.
 func NewZapLoggerProvider(ctx context.Context, logger *zap.Logger) (log.LoggerProvider, error) {
 	exp, err := otelzap.New(logger)
 	if err != nil {

@@ -112,8 +112,9 @@ func (s *Server) GetService(name string) Service {
 	return nil
 }
 
-// Start starts all added services in order. Start errors are logged, not
-// returned.
+// Start starts all added services in order. Errors do not fail the test; they
+// are only written to the server logger, which discards them unless
+// [WithLogger] is used.
 func (s *Server) Start() {
 	s.serviceMap = make(map[string]Service, len(s.services))
 	for _, service := range s.services {
@@ -125,7 +126,8 @@ func (s *Server) Start() {
 }
 
 // Close closes all registered services. It is registered as cleanup on the
-// given testing.TB, but must be called explicitly in examples.
+// given testing.TB, but must be called explicitly in examples. Errors are only
+// written to the server logger, see [Server.Start].
 func (s *Server) Close() {
 	for _, service := range s.services {
 		if err := service.Close(context.WithoutCancel(s.Context())); err != nil {

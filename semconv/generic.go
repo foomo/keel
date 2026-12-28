@@ -63,7 +63,7 @@ func SpanID(v string) attribute.KeyValue {
 }
 
 // ContextError returns a new attribute.KeyValue for context.error
-// with the message of the given context error.
+// with the message of the given context error. It panics if err is nil.
 func ContextError(err error) attribute.KeyValue {
 	return ContextErrorKey.String(err.Error())
 }

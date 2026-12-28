@@ -136,7 +136,7 @@ func (c Context) Span() trace.Span {
 	return SpanFromContext(c.ctx)
 }
 
-// SetSpanDebug marks the current span as a debug span.
+// SetSpanDebug marks the current span as a debug span, see [SetSpanDebug].
 func (c Context) SetSpanDebug() {
 	SetSpanDebug(c.Span())
 }
@@ -176,7 +176,9 @@ func (c Context) SetSpanAttributes(kv ...attribute.KeyValue) {
 
 // RecordError records a non-nil err with kv and a stack trace on the
 // current span and sets the span status to error with the root cause
-// message and error.type. It does not log the error.
+// message and error.type. It does not log the error. Do not combine it with
+// [Context.EndSpan] or [Context.DeferEndSpan] for the same error, as they
+// record the error as well.
 func (c Context) RecordError(err error, kv ...attribute.KeyValue) {
 	if err != nil {
 		sp := c.Span()
@@ -214,8 +216,8 @@ func (c Context) AddSpanLink(parent trace.Span, attrs ...attribute.KeyValue) {
 	})
 }
 
-// StartSpan starts a child span named after the calling package and returns
-// a Context holding it, see [StartSpan].
+// StartSpan starts a child span named after the calling package and function
+// and returns a Context holding it, see [StartSpan].
 func (c Context) StartSpan(opts ...trace.SpanStartOption) Context {
 	ctx, _ := StartSpanWithSkip(c.ctx, 1, opts...)
 	return Ctx(ctx)
@@ -248,7 +250,9 @@ func (c Context) StartProfile(name string, handler func(ctx Context), kv ...attr
 }
 
 // SetProfileAttributes adds kv as pprof labels to the context and the
-// current goroutine and returns the labeled Context.
+// current goroutine and returns the labeled Context. The labels stay on the
+// goroutine, and are inherited by goroutines it starts, until they are
+// replaced; use [Context.StartProfile] to limit them to a function.
 func (c Context) SetProfileAttributes(kv ...attribute.KeyValue) Context {
 	ctx := pprof.WithLabels(c.ctx, PyroscopeLabels(kv...))
 	pprof.SetGoroutineLabels(ctx)

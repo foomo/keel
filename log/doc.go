@@ -1,3 +1,6 @@
+// TODO: deprecate the remaining F* functions and *Key constants in the next
+// version in favor of semconv attributes with [Attribute] and [Attributes].
+
 // Package log provides the zap logger setup used by keel together with
 // helpers for building structured log fields.
 //
@@ -18,11 +21,9 @@
 //	l := log.WithHTTPRequest(nil, r)
 //	l.Info("handled", log.Attribute(keelsemconv.Duration(time.Since(start))))
 //
-// F* functions create single [zap.Field] values with legacy keys and are kept
-// for backward compatibility.
-//
-// TODO: deprecate the remaining F* functions and *Key constants in the next
-// version in favor of semconv attributes with [Attribute] and [Attributes].
+// F* functions create single [zap.Field] values and are kept for backward
+// compatibility. Most use legacy keys; a few messaging and network functions
+// use semconv keys.
 //
 // A [Labeler] stored in a context collects fields that are added while a
 // request is processed.

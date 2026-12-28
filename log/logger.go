@@ -122,7 +122,8 @@ func IsDisableStacktrace() bool {
 
 // SetDisableCaller sets whether caller annotation is disabled and, if the
 // value changed, rebuilds and installs the zap global logger. It returns an
-// error if the logger cannot be built.
+// error if the logger cannot be built. Loggers obtained before the call are not
+// affected. It is not safe for concurrent use.
 func SetDisableCaller(value bool) error {
 	if value == config.DisableCaller {
 		return nil
@@ -142,7 +143,8 @@ func SetDisableCaller(value bool) error {
 
 // SetDisableStacktrace sets whether automatic stack traces are disabled and,
 // if the value changed, rebuilds and installs the zap global logger. It
-// returns an error if the logger cannot be built.
+// returns an error if the logger cannot be built. Loggers obtained before the
+// call are not affected. It is not safe for concurrent use.
 func SetDisableStacktrace(value bool) error {
 	if value == config.DisableStacktrace {
 		return nil
