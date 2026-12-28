@@ -11,23 +11,25 @@ type (
 	// Cookie describes a named HTTP cookie and the attributes used when it is
 	// written by [Cookie.Set]. Create one with [New].
 	Cookie struct {
-		// Name the name of the cookie
+		// Name is the name of the cookie.
 		Name string
-		// Path the path of the created cookie
+		// Path is the Path attribute.
 		Path string
-		// Secure the secure flag of the created cookie
+		// Secure reports whether the Secure attribute is set.
 		Secure bool
-		// MaxAge the max age flag of the created cookie
+		// MaxAge is the Max-Age attribute in seconds. Zero omits the attribute, a
+		// negative value deletes the cookie.
 		MaxAge int
-		// Expires the expires flag of the created cookie
+		// Expires is the lifetime added to the time of TimeProvider to get the
+		// Expires attribute. Non-positive values omit the attribute.
 		Expires time.Duration
-		// SameSite the same site flag of the created cookie
+		// SameSite is the SameSite attribute.
 		SameSite http.SameSite
-		// HTTPOnly the http only of the created cookie
+		// HTTPOnly reports whether the HttpOnly attribute is set.
 		HTTPOnly bool
-		// TimeProvider function to retrieve the now time for the expires flag of the created cookie
+		// TimeProvider returns the current time used to compute Expires.
 		TimeProvider TimeProvider
-		// DomainProvider function to retrieve the domain flag of the created cookie
+		// DomainProvider returns the Domain attribute for a request.
 		DomainProvider DomainProvider
 	}
 	// Option configures a [Cookie] in [New] or overrides its attributes in

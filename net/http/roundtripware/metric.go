@@ -14,7 +14,8 @@ import (
 // seconds in a Float64Histogram named name. Failed requests are not recorded.
 // It panics if the histogram cannot be created.
 //
-// Deprecated: Use keelhttp.WithTelemetry instead.
+// Deprecated: Use HTTPClientWithTelemetry of github.com/foomo/keel/net/http
+// instead.
 func Metric(meter metric.Meter, name, description string) RoundTripware {
 	histogram, err := meter.Float64Histogram(
 		name,

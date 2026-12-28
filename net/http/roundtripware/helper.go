@@ -14,7 +14,12 @@ import (
 
 // readBodyPretty reads original fully and returns a replacement reader with
 // the same content together with the body, indented if it is JSON or msgpack.
+// Without a body it returns original unchanged and an empty string.
 func readBodyPretty(contentType string, original io.ReadCloser) (io.ReadCloser, string) {
+	if original == nil || original == http.NoBody {
+		return original, ""
+	}
+
 	var (
 		bs   bytes.Buffer
 		body string

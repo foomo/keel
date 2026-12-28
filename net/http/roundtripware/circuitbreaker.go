@@ -22,7 +22,7 @@ var (
 	ErrCircuitBreaker = errors.New("circuit breaker triggered")
 
 	// ErrIgnoreSuccessfulness can be returned by the IsSuccessful callback to have the request counted neither as
-	// success nor as failure.
+	// success nor as failure. In the half-open state it reopens the circuit breaker, as the request yields no result.
 	ErrIgnoreSuccessfulness = errors.New("ignored successfulness")
 
 	// ErrReadFromActualBody is returned when the IsSuccessful callback reads a request or response body that was not
@@ -62,7 +62,8 @@ type CircuitBreakerOptions struct {
 	Counter metric.Int64Counter
 
 	// IsSuccessful decides whether a request counts as success (nil error) or
-	// failure. It receives copies of the request and response.
+	// failure. It receives copies of the request and response. The response is
+	// nil if the request failed or its body could not be copied.
 	IsSuccessful func(err error, req *http.Request, resp *http.Response) error
 	// CopyReqBody reports whether the request body is copied for IsSuccessful.
 	CopyReqBody bool
@@ -111,8 +112,8 @@ func CircuitBreakerWithMetric(
 // CircuitBreakerWithIsSuccessful sets the callback that classifies a request
 // as success (nil) or failure (non-nil); returning [ErrIgnoreSuccessfulness]
 // ignores the request. copyReqBody and copyRespBody enable copying the bodies
-// so the callback can read them; reading a body that was not copied makes the
-// RoundTripware return [ErrReadFromActualBody].
+// so the callback can read them; if the callback returns the error from reading a
+// body that was not copied, the RoundTripware returns [ErrReadFromActualBody].
 func CircuitBreakerWithIsSuccessful(
 	isSuccessful func(err error, req *http.Request, resp *http.Response) error,
 	copyReqBody bool,
@@ -125,11 +126,11 @@ func CircuitBreakerWithIsSuccessful(
 	}
 }
 
-// CircuitBreaker returns a RoundTripware which wraps all the following RoundTripwares and the Handler with a circuit
-// breaker. It rejects requests with [ErrCircuitBreaker] once the breaker trips and logs state changes.
+// CircuitBreaker returns a RoundTripware that wraps the parent transport and all RoundTripwares listed before it with a
+// circuit breaker. It rejects requests with [ErrCircuitBreaker] once the breaker trips and logs state changes.
 //
-// It is strongly advised to add this RoundTripware before the metric RoundTripware (if both are used), as the
-// execution time measurements will otherwise be falsified.
+// List it after [Retry], so that a request counts once with all its attempts and is rejected immediately while the
+// breaker is open. Listed before [Retry], every attempt counts and rejected attempts are retried.
 func CircuitBreaker(set *CircuitBreakerSettings, opts ...CircuitBreakerOption) RoundTripware {
 	// intitialize the options
 	o := NewDefaultCircuitBreakerOptions()
@@ -209,6 +210,15 @@ func CircuitBreaker(set *CircuitBreakerSettings, opts ...CircuitBreakerOption) R
 				return nil, err
 			}
 
+			// without a result the breaker would stay half-open and reject all further requests
+			completed := false
+
+			defer func() {
+				if !completed && circuitBreaker.State() == gobreaker.StateHalfOpen {
+					done(false)
+				}
+			}()
+
 			// continue with the middleware chain
 			resp, err = next(r)
 
@@ -218,7 +228,10 @@ func CircuitBreaker(set *CircuitBreakerSettings, opts ...CircuitBreakerOption) R
 				respCopy, errCopy = copyResponse(resp, o.CopyRespBody)
 				if errCopy != nil {
 					log.WithError(l, errCopy).Error("unable to copy response")
-					return nil, errCopy
+
+					_ = resp.Body.Close()
+					// a broken response counts like a failed request
+					resp, err = nil, errCopy
 				} else if o.CopyRespBody && respCopy.Body != nil {
 					// make sure the body is closed again - since it is a NopCloser it does not make a difference though
 					defer respCopy.Body.Close()
@@ -231,6 +244,8 @@ func CircuitBreaker(set *CircuitBreakerSettings, opts ...CircuitBreakerOption) R
 				// should be made aware that there is a misconfiguration
 				return nil, ErrReadFromActualBody
 			} else if !errors.Is(errSuccess, ErrIgnoreSuccessfulness) {
+				completed = true
+
 				done(errSuccess == nil)
 			}
 

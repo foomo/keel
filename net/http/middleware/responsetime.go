@@ -63,7 +63,8 @@ func ResponseTimeWithSetHeader(v bool) ResponseTimeOption {
 
 // ResponseTime returns a middleware that measures the handler duration, sets
 // the X-Response-Time header and logs a warning when the duration exceeds
-// the configured maximum.
+// the configured maximum. The header is missing if the handler neither writes a
+// header nor a body.
 func ResponseTime(opts ...ResponseTimeOption) keelhttp.Middleware {
 	options := GetDefaultResponseTimeOptions()
 

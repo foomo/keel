@@ -50,7 +50,9 @@ func GZipWithMinSize(v int) GZipOption {
 
 // GZip returns a RoundTripware that gzip-compresses request bodies whose
 // Content-Length is at least MinSize and that are not already gzip encoded,
-// and transparently decompresses gzip responses.
+// and transparently decompresses gzip and zstd responses. Responses are not
+// decompressed if the request sets Accept-Encoding or Range, or is a HEAD request.
+// It panics if the compression level is invalid.
 func GZip(opts ...GZipOption) RoundTripware {
 	o := DefaultGZipOptions
 
@@ -60,10 +62,16 @@ func GZip(opts ...GZipOption) RoundTripware {
 		}
 	}
 
+	if _, err := gzip.NewWriterLevel(nil, o.CompressionLevel); err != nil {
+		panic(err)
+	}
+
 	return func(l *zap.Logger, next Handler) Handler {
 		pool := sync.Pool{
 			New: func() any {
-				return gzip.NewWriter(nil)
+				// the level is validated above
+				w, _ := gzip.NewWriterLevel(nil, o.CompressionLevel)
+				return w
 			},
 		}
 		wrapper := gzhttp.Transport(RoundTripperFunc(next))
@@ -105,14 +113,20 @@ func GZip(opts ...GZipOption) RoundTripware {
 					return nil, errors.Wrap(err, "failed to close request body")
 				}
 
-				// Replace the original body with the gzipped body
-				r.Body = io.NopCloser(&buf)
+				// Replace the body with the gzipped body, also if the request is sent
+				// again. A RoundTripper must not change the original request.
+				compressed := buf.Bytes()
+				r = r.Clone(r.Context())
+				r.GetBody = func() (io.ReadCloser, error) {
+					return io.NopCloser(bytes.NewReader(compressed)), nil
+				}
+				r.Body = io.NopCloser(bytes.NewReader(compressed))
 
 				// Set Content-Encoding header to indicate gzip compression
 				r.Header.Set(stdhttp.HeaderContentEncoding.String(), stdhttp.EncodingGzip.String())
 
 				// Optional: Set the Content-Length header
-				cotentLength := buf.Len()
+				cotentLength := len(compressed)
 				r.Header.Set(stdhttp.HeaderContentLength.String(), strconv.Itoa(cotentLength))
 				r.ContentLength = int64(cotentLength)
 			}

@@ -10,7 +10,8 @@ import (
 
 // GetRequestHost returns the request's host, preferring the X-Forwarded-Host
 // header, then [http.Request.Host] for non-absolute request URLs, and the URL
-// host otherwise. The result may include a port.
+// host otherwise. The result may include a port. The header is client-controlled
+// unless set by a trusted proxy.
 func GetRequestHost(r *http.Request) string {
 	if value := r.Header.Get(keelhttp.HeaderXForwardedHost); value != "" {
 		return value
@@ -44,7 +45,7 @@ func GetRemoteAddr(r *http.Request) string {
 }
 
 // GetRequestDomain returns the host returned by [GetRequestHost] with any
-// port removed.
+// port removed. IPv6 addresses are not supported.
 func GetRequestDomain(r *http.Request) string {
 	domain := GetRequestHost(r)
 	// right trim port

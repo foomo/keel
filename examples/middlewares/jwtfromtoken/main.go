@@ -82,7 +82,7 @@ func main() {
 						return &CustomClaims{}
 					}),
 				),
-				middleware.RequestURIWhitelistSkipper("/token"),
+				middleware.RequestURIBlacklistSkipper("/token"),
 			),
 		),
 	)

@@ -19,7 +19,7 @@ import (
 //		return rc.SetWriteDeadline(time.Time{})
 //	})
 //
-//	// large upload: read for as long as it takes, bound the body instead
+//	// large upload: allow 10 minutes to read the body
 //	middleware.ResponseController(func(rc *http.ResponseController) error {
 //		return rc.SetReadDeadline(time.Now().Add(10 * time.Minute))
 //	})
@@ -30,7 +30,7 @@ import (
 // IdleTimeout is out of reach here: it governs the connection between requests,
 // when no handler is running, so there is nothing to hang a middleware on. It
 // stays a server value (see keelhttp.NewServer) and must exceed the idle timeout
-// of whatever sits in front of the pod — GCLB 600s, nginx-ingress 75s, ALB 60s —
+// of whatever sits in front of the pod — GCLB 600s, ingress-nginx 60s, ALB 60s —
 // so that side always closes first. If the server expires first, the balancer
 // hands the next request to a socket the server is closing and returns a 502.
 func ResponseController(h func(rc *http.ResponseController) error) keelhttp.Middleware {
