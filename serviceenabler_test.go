@@ -3,6 +3,7 @@ package keel_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/foomo/keel"
 	"github.com/stretchr/testify/require"
@@ -44,4 +45,81 @@ func TestServiceEnabler_stopper(t *testing.T) {
 	receive(t, svc.started, "service was not started")
 	require.NoError(t, inst.Close(t.Context()))
 	require.NoError(t, receive(t, done, "service was not stopped"))
+}
+
+// TestServiceEnabler_closeWhileStarting asserts Close stops a service that is
+// being created at the same time.
+func TestServiceEnabler_closeWhileStarting(t *testing.T) {
+	t.Parallel()
+
+	creating, release := make(chan struct{}), make(chan struct{})
+	svc := &stopperService{started: make(chan struct{}), stopped: make(chan struct{})}
+	inst := keel.NewServiceEnabler(zaptest.NewLogger(t), "stopper",
+		func() keel.Service {
+			close(creating)
+			<-release
+
+			return svc
+		},
+		func() bool { return true },
+	)
+
+	started, closed := make(chan error, 1), make(chan error, 1)
+
+	go func() { started <- inst.Start(t.Context()) }()
+
+	receive(t, creating, "service was not created")
+
+	go func() { closed <- inst.Close(t.Context()) }()
+
+	// give Close the time to miss the service
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+
+	require.NoError(t, receive(t, closed, "enabler was not closed"))
+	require.NoError(t, receive(t, started, "service was not stopped"))
+}
+
+// TestServiceEnabler_closeBeforeStart asserts no service is created once the
+// enabler is closed.
+func TestServiceEnabler_closeBeforeStart(t *testing.T) {
+	t.Parallel()
+
+	inst := keel.NewServiceEnabler(zaptest.NewLogger(t), "closed",
+		func() keel.Service {
+			t.Error("service must not be created")
+			return keel.ServiceFunc(func(context.Context) error { return nil })
+		},
+		func() bool { return true },
+	)
+
+	require.NoError(t, inst.Close(t.Context()))
+	require.NoError(t, inst.Start(t.Context()))
+}
+
+// contextService is a [keel.Service] that reports the context of its Close.
+type contextService struct {
+	testCloser
+}
+
+func (s *contextService) Start(_ context.Context) error { return nil }
+
+// TestServiceEnabler_closeContext asserts the service is closed with the context
+// passed to Close, so the graceful period applies to it.
+func TestServiceEnabler_closeContext(t *testing.T) {
+	t.Parallel()
+
+	calls := make(chan closerCall, 1)
+	inst := keel.NewServiceEnabler(zaptest.NewLogger(t), "context",
+		func() keel.Service { return &contextService{testCloser{name: "service", calls: calls}} },
+		func() bool { return true },
+	)
+
+	require.NoError(t, inst.Start(t.Context()))
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	require.NoError(t, inst.Close(ctx))
+	require.True(t, receive(t, calls, "service was not closed").hasDeadline)
 }
