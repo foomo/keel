@@ -6,7 +6,8 @@ import (
 )
 
 // Readme returns a markdown table of all metrics gathered from the default
-// Prometheus gatherer, or an empty string if there are none.
+// Prometheus gatherer, or an empty string if there are none or gathering
+// fails.
 //
 // Deprecated: Readme has no replacement.
 func Readme() string {

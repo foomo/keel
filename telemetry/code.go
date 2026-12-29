@@ -21,8 +21,9 @@ func CodeCaller(skip int) []attribute.KeyValue {
 	return nil
 }
 
-// CodeStacktrace returns a code.stacktrace attribute with up to num frames,
-// skipping skip frames above the caller of CodeStacktrace.
+// CodeStacktrace returns a code.stacktrace attribute starting skip frames
+// above the caller of CodeStacktrace. It holds up to num+skip+1 frames, with
+// num limited to 20.
 func CodeStacktrace(num, skip int) attribute.KeyValue {
 	return semconv.CodeStacktrace(goruntime.StackTrace(num, skip+1))
 }

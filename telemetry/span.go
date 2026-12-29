@@ -21,14 +21,16 @@ func Start(ctx context.Context, spanName string, opts ...trace.SpanStartOption) 
 	return StartSpanWithSkip(ctx, 1, opts...)
 }
 
-// StartSpan starts a span named <package>.<function> after the caller (e.g.
-// "keelmongo.(*Collection).Find"), annotated with the caller's function, file
-// and line, from the global [Tracer].
+// StartSpan starts a span named after the last element of the caller's import
+// path and its receiver and function name (e.g. "mongo.Collection.Find"),
+// annotated with the caller's function, file and line, from the global
+// [Tracer].
 func StartSpan(ctx context.Context, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
 	return StartSpanWithSkip(ctx, 1, opts...)
 }
 
-// StartDebugSpan is like [StartSpan] but marks the span as a debug span.
+// StartDebugSpan is like [StartSpan] but marks the span as a debug span, see
+// [SetSpanDebug].
 func StartDebugSpan(ctx context.Context, opts ...trace.SpanStartOption) (context.Context, trace.Span) {
 	return StartSpanWithSkip(ctx, 1, append(opts,
 		trace.WithAttributes(
@@ -72,7 +74,9 @@ func IsSpanRecording(sp trace.Span) bool {
 	return sp.IsRecording()
 }
 
-// SetSpanDebug marks sp as a debug span.
+// SetSpanDebug marks sp as a debug span by setting the debug.enabled and
+// sampling.priority attributes. It does not affect the sampling decision of
+// the SDK; the attributes are meant for a tail sampling collector.
 func SetSpanDebug(sp trace.Span) {
 	sp.SetAttributes(
 		keelsemconv.DebugEnabled(true), //nolint:staticcheck // TODO deprecated in favor of sampling priority.
@@ -80,7 +84,9 @@ func SetSpanDebug(sp trace.Span) {
 	)
 }
 
-// SetSpanSamplingPriority sets the sampling priority of span.
+// SetSpanSamplingPriority sets the sampling.priority attribute of sp to v. It
+// does not affect the sampling decision of the SDK; the attribute is meant for
+// a tail sampling collector.
 func SetSpanSamplingPriority(sp trace.Span, v int) {
 	sp.SetAttributes(foomosemconv.SamplingPriority(v))
 }

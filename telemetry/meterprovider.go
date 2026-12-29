@@ -21,7 +21,8 @@ func MeterProvider() metric.MeterProvider {
 	return otel.GetMeterProvider()
 }
 
-// NewNoopMeterProvider returns a no-op [metric.MeterProvider].
+// NewNoopMeterProvider returns a no-op [metric.MeterProvider]. It is not
+// installed as the global meter provider.
 func NewNoopMeterProvider() metric.MeterProvider {
 	return noop.NewMeterProvider()
 }
@@ -118,7 +119,7 @@ func latencyViews() []sdkmetric.View {
 // newMeterProvider creates an SDK meter provider with the default resource
 // and reader r and installs it as the global meter provider. It starts host
 // and runtime instrumentation if OTEL_METRICS_HOST_ENABLED or
-// OTEL_METRICS_RUNTIME_ENABLED are set.
+// OTEL_METRICS_RUNTIME_ENABLED are true; both default to false.
 func newMeterProvider(ctx context.Context, r sdkmetric.Reader) (metric.MeterProvider, error) {
 	if env.GetBool("OTEL_METRICS_HOST_ENABLED", false) {
 		if err := otelhost.Start(); err != nil {

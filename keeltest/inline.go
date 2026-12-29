@@ -20,7 +20,8 @@ import (
 // [fmt.Sprintf], appended to the line as an INLINE comment in the source
 // file, the test is marked as failed, and Inline returns "" and false.
 // Subsequent runs then compare against the written value. Missing
-// msgAndArgs or file access errors abort the test with t.Fatal.
+// msgAndArgs, an empty or multi-line value and file access errors abort the
+// test with t.Fatal.
 func Inline(t *testing.T, skip int, msgAndArgs ...any) (string, bool) {
 	t.Helper()
 
@@ -54,6 +55,8 @@ func Inline(t *testing.T, skip int, msgAndArgs ...any) (string, bool) {
 		t.Fatal("invalid inline message")
 	} else if value := fmt.Sprintf(msg, msgAndArgs[1:]...); len(value) == 0 {
 		t.Fatal("missing inline message")
+	} else if strings.ContainsAny(value, "\r\n") {
+		t.Fatal("inline message must be a single line")
 	} else {
 		fileLines[line-1] = fmt.Sprintf("%s // INLINE: %s", fileLine, value)
 		if err := os.WriteFile(file, []byte(strings.Join(fileLines, "\n")), fileStat.Mode().Perm()); err != nil { //nolint:gosec

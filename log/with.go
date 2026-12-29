@@ -66,7 +66,7 @@ func WithTraceID(l *zap.Logger, ctx context.Context) *zap.Logger {
 		)
 	}
 
-	return l
+	return With(l)
 }
 
 // WithHTTPServerName returns a child of l with name under [HTTPServerNameKey].
@@ -98,7 +98,7 @@ func WithHTTPSessionID(l *zap.Logger, r *http.Request) *zap.Logger {
 	} else if id, ok := keelhttpcontext.GetSessionID(r.Context()); ok && id != "" {
 		return With(l, Attribute(semconv.SessionID(id)))
 	} else {
-		return l
+		return With(l)
 	}
 }
 
@@ -110,7 +110,7 @@ func WithHTTPRequestID(l *zap.Logger, r *http.Request) *zap.Logger {
 	} else if id, ok := keelhttpcontext.GetRequestID(r.Context()); ok && id != "" {
 		return WithAttributes(l, semconv.HTTPRequestHeader("x-request-id", id))
 	} else {
-		return l
+		return With(l)
 	}
 }
 
@@ -122,7 +122,7 @@ func WithHTTPReferer(l *zap.Logger, r *http.Request) *zap.Logger {
 	} else if value := r.Referer(); value != "" {
 		return WithAttributes(l, semconv.HTTPRequestHeader("referer", value))
 	} else {
-		return l
+		return With(l)
 	}
 }
 
@@ -147,7 +147,7 @@ func WithHTTPTrackingID(l *zap.Logger, r *http.Request) *zap.Logger {
 	} else if id, ok := keelhttpcontext.GetTrackingID(r.Context()); ok && id != "" {
 		return With(l, Attribute(foomosemconv.TrackingID(id)))
 	} else {
-		return l
+		return With(l)
 	}
 }
 
@@ -174,7 +174,7 @@ func WithHTTPClientIP(l *zap.Logger, r *http.Request) *zap.Logger {
 		return With(l, Attribute(semconv.ClientAddress(clientIP)))
 	}
 
-	return l
+	return With(l)
 }
 
 // WithHTTPRequest returns a child of l with the fields describing the

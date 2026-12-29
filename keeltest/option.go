@@ -1,8 +1,10 @@
 package keeltest
 
 import (
+	"github.com/foomo/keel/telemetry"
 	"github.com/spf13/viper"
 	"go.opentelemetry.io/otel/metric"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/zap"
 )
@@ -32,19 +34,25 @@ func WithConfig(c *viper.Viper) Option {
 	}
 }
 
-// WithMeterProvider sets the meter provider. Defaults to the global meter
-// provider. It does not change the meter returned by [Server.Meter].
+// WithMeterProvider sets the provider of the meter returned by [Server.Meter].
+// Defaults to the global meter provider, which [telemetry.Meter] still uses.
 func WithMeterProvider(v metric.MeterProvider) Option {
 	return func(inst *Server) {
-		inst.meterProvider = v
+		inst.meter = v.Meter(telemetry.Name,
+			metric.WithInstrumentationVersion(telemetry.Version()),
+			metric.WithSchemaURL(semconv.SchemaURL),
+		)
 	}
 }
 
-// WithTracerProvider sets the tracer provider. Defaults to the global
-// tracer provider. It does not change the tracer returned by
-// [Server.Tracer].
+// WithTracerProvider sets the provider of the tracer returned by
+// [Server.Tracer]. Defaults to the global tracer provider, which
+// [telemetry.Tracer] still uses.
 func WithTracerProvider(v trace.TracerProvider) Option {
 	return func(inst *Server) {
-		inst.traceProvider = v
+		inst.tracer = v.Tracer(telemetry.Name,
+			trace.WithInstrumentationVersion(telemetry.Version()),
+			trace.WithSchemaURL(semconv.SchemaURL),
+		)
 	}
 }

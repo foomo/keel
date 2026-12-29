@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -13,7 +14,7 @@ import (
 )
 
 // Exporter env var values (OpenTelemetry spec). "console" maps to keel's
-// StdOut providers.
+// StdOut providers. An empty variable selects exporterNone.
 const (
 	exporterNone       = "none"
 	exporterConsole    = "console"
@@ -31,17 +32,19 @@ const (
 // "metrics", "logs"). It honours the per-signal override
 // OTEL_EXPORTER_OTLP_<SIGNAL>_PROTOCOL, then the global
 // OTEL_EXPORTER_OTLP_PROTOCOL, defaulting to "http/protobuf" per the
-// OpenTelemetry spec.
+// OpenTelemetry spec. Empty variables count as unset.
 func otlpProtocol(signal string) string {
 	key := "OTEL_EXPORTER_OTLP_" + strings.ToUpper(signal) + "_PROTOCOL"
-	return env.Get(key, env.Get("OTEL_EXPORTER_OTLP_PROTOCOL", protocolHTTP))
+	global := cmp.Or(env.Get("OTEL_EXPORTER_OTLP_PROTOCOL", protocolHTTP), protocolHTTP)
+
+	return cmp.Or(env.Get(key, global), global)
 }
 
 // NewTraceProviderFromEnv selects a trace provider based on OTEL_TRACES_EXPORTER
 // (none|console|otlp, default none) and OTEL_EXPORTER_OTLP_TRACES_PROTOCOL. It returns
 // (nil, nil) when the exporter is none so the caller's noop fallback owns the default.
 func NewTraceProviderFromEnv(ctx context.Context) (trace.TracerProvider, error) {
-	switch exporter := env.Get("OTEL_TRACES_EXPORTER", exporterNone); exporter {
+	switch exporter := cmp.Or(env.Get("OTEL_TRACES_EXPORTER", exporterNone), exporterNone); exporter {
 	case exporterNone:
 		return nil, nil //nolint:nilnil // none disables the signal; nil lets the caller apply its noop fallback
 	case exporterConsole:
@@ -64,7 +67,7 @@ func NewTraceProviderFromEnv(ctx context.Context) (trace.TracerProvider, error) 
 // (none|console|otlp|prometheus, default none) and OTEL_EXPORTER_OTLP_METRICS_PROTOCOL.
 // It returns (nil, nil) when the exporter is none so the caller's noop fallback owns the default.
 func NewMeterProviderFromEnv(ctx context.Context) (metric.MeterProvider, error) {
-	switch exporter := env.Get("OTEL_METRICS_EXPORTER", exporterNone); exporter {
+	switch exporter := cmp.Or(env.Get("OTEL_METRICS_EXPORTER", exporterNone), exporterNone); exporter {
 	case exporterNone:
 		return nil, nil //nolint:nilnil // none disables the signal; nil lets the caller apply its noop fallback
 	case exporterConsole:
@@ -89,7 +92,7 @@ func NewMeterProviderFromEnv(ctx context.Context) (metric.MeterProvider, error) 
 // (none|console|otlp, default none) and OTEL_EXPORTER_OTLP_LOGS_PROTOCOL. It returns
 // (nil, nil) when the exporter is none so the caller's noop fallback owns the default.
 func NewLoggerProviderFromEnv(ctx context.Context) (log.LoggerProvider, error) {
-	switch exporter := env.Get("OTEL_LOGS_EXPORTER", exporterNone); exporter {
+	switch exporter := cmp.Or(env.Get("OTEL_LOGS_EXPORTER", exporterNone), exporterNone); exporter {
 	case exporterNone:
 		return nil, nil //nolint:nilnil // none disables the signal; nil lets the caller apply its noop fallback
 	case exporterConsole:
