@@ -34,7 +34,7 @@ func main() {
 	persistor, err := keelmongo.New(
 		svr.Context(),
 		"mongodb://localhost:27017/dummy",
-		// enable telemetry (enabled by default)
+		// enable telemetry (disabled by default)
 		keelmongo.WithOtelEnabled(true),
 		keelmongo.WithClientOptions(
 			func(clientOptions *options.ClientOptions) {

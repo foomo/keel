@@ -30,7 +30,7 @@ func main() {
 	svr.AddService(
 		service.NewHTTP(l, "demo", "localhost:8080", svs,
 			middleware.ResponseTime(
-				// automatically set cookie if not exists
+				// log a warning if a response takes longer
 				middleware.ResponseTimeWithMaxDuration(time.Millisecond*500),
 			),
 		),

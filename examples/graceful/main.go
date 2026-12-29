@@ -76,9 +76,9 @@ func main() {
 	l.Info("done")
 
 	// Output:
+	// {"level":"info","logger":"root.server","msg":"starting keel service","keel_service_type":"http","keel_service_name":"healthz","server_address":"localhost","server_port":"9400"}
 	// {"level":"info","logger":"root.server","msg":"starting keel server"}
-	// {"level":"info","logger":"root.server","msg":"starting keel service","keel_service_type":"http","keel_service_name":"healthz","net_host_ip":"localhost","net_host_port":"9400"}
-	// {"level":"info","logger":"root","msg":"starting keel service","keel_service_type":"http","keel_service_name":"http","net_host_ip":"localhost","net_host_port":"8080"}
+	// {"level":"info","logger":"root","msg":"starting keel service","keel_service_type":"http","keel_service_name":"http","server_address":"localhost","server_port":"8080"}
 	// {"level":"info","logger":"root","msg":"1. starting checks"}
 	// {"level":"info","logger":"root","msg":"2. sleeping for 5 seconds"}
 	// {"level":"info","logger":"root.http","msg":"ok","url":"http://localhost:8080","status":200}
@@ -92,26 +92,27 @@ func main() {
 	// {"level":"info","logger":"root.http","msg":"ok","url":"http://localhost:8080","status":200}
 	// {"level":"info","logger":"root.readiness","msg":"ok","url":"http://localhost:9400/healthz/readiness","status":200}
 	// {"level":"info","logger":"root","msg":"3. sending shutdown signal"}
-	// {"level":"info","logger":"root.server","msg":"keel closer closed","graceful_period":"30s"}
+	// {"level":"info","logger":"root.server","msg":"keel closer closed","keel_graceful_period":30}
 	// {"level":"info","logger":"root.server","msg":"keel closer closed: closers"}
 	// {"level":"info","logger":"root","msg":"stopping keel service","keel_service_type":"http","keel_service_name":"http"}
-	// {"level":"debug","logger":"root.server","msg":"keel closer closed","name":"*service.HTTP"}
+	// {"level":"debug","logger":"root.server","msg":"keel closer closed","keel_closer_type":"*service.HTTP"}
 	// {"level":"info","logger":"root.closer","msg":"closing stuff"}
 	// {"level":"error","logger":"root.http","msg":"failed to send request","url":"http://localhost:8080","error":"Get \"http://localhost:8080\": dial tcp [::1]:8080: connect: connection refused"}
-	// {"level":"debug","logger":"root.server","msg":"healthz probe failed","error_type":"*errors.errorString","error_message":"service not running","http_target":"/healthz/readiness"}
+	// {"level":"debug","logger":"root.server","msg":"healthz probe failed","error_type":"*errors.errorString","exception_message":"service not running","url_full":"/healthz/readiness"}
 	// {"level":"info","logger":"root.readiness","msg":"ok","url":"http://localhost:9400/healthz/readiness","status":503}
 	// {"level":"error","logger":"root.http","msg":"failed to send request","url":"http://localhost:8080","error":"Get \"http://localhost:8080\": dial tcp [::1]:8080: connect: connection refused"}
-	// {"level":"debug","logger":"root.server","msg":"healthz probe failed","error_type":"*errors.errorString","error_message":"service not running","http_target":"/healthz/readiness"}
+	// {"level":"debug","logger":"root.server","msg":"healthz probe failed","error_type":"*errors.errorString","exception_message":"service not running","url_full":"/healthz/readiness"}
 	// {"level":"info","logger":"root.readiness","msg":"ok","url":"http://localhost:9400/healthz/readiness","status":503}
 	// {"level":"error","logger":"root.http","msg":"failed to send request","url":"http://localhost:8080","error":"Get \"http://localhost:8080\": dial tcp [::1]:8080: connect: connection refused"}
-	// {"level":"debug","logger":"root.server","msg":"healthz probe failed","error_type":"*errors.errorString","error_message":"service not running","http_target":"/healthz/readiness"}
+	// {"level":"debug","logger":"root.server","msg":"healthz probe failed","error_type":"*errors.errorString","exception_message":"service not running","url_full":"/healthz/readiness"}
 	// {"level":"info","logger":"root.readiness","msg":"ok","url":"http://localhost:9400/healthz/readiness","status":503}
 	// {"level":"info","logger":"root.closer","msg":"done closing stuff"}
-	// {"level":"debug","logger":"root.server","msg":"keel closer closed","name":"interfaces.CloserFunc"}
+	// {"level":"debug","logger":"root.server","msg":"keel closer closed","keel_closer_type":"interfaces.CloserFunc"}
 	// {"level":"info","logger":"root.server","msg":"stopping keel service","keel_service_type":"http","keel_service_name":"healthz"}
-	// {"level":"debug","logger":"root.server","msg":"keel closer closed","name":"*service.HTTP"}
-	// {"level":"debug","logger":"root.server","msg":"keel closer closed","name":"noop.TracerProvider"}
-	// {"level":"debug","logger":"root.server","msg":"keel closer closed","name":"noop.MeterProvider"}
+	// {"level":"debug","logger":"root.server","msg":"keel closer closed","keel_closer_type":"*service.HTTP"}
+	// {"level":"debug","logger":"root.server","msg":"keel closer closed","keel_closer_type":"noop.TracerProvider"}
+	// {"level":"debug","logger":"root.server","msg":"keel closer closed","keel_closer_type":"noop.MeterProvider"}
+	// {"level":"debug","logger":"root.server","msg":"keel closer closed","keel_closer_type":"noop.LoggerProvider"}
 	// {"level":"info","logger":"root.server","msg":"keel closer closed: complete"}
 	// {"level":"info","logger":"root.server","msg":"keel server stopped"}
 	// {"level":"info","logger":"root","msg":"done"}
