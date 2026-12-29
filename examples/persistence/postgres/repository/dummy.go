@@ -63,18 +63,3 @@ func (r *TaskRepository) Insert(ctx context.Context, description string) error {
 
 	return err
 }
-
-// Drop drops the order_numbers table if it exists.
-func (r *TaskRepository) Drop(ctx context.Context) error {
-	conn, err := r.persistor.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	if _, err := conn.ExecContext(ctx, `DROP TABLE IF EXISTS order_numbers;`); err != nil {
-		return err
-	}
-
-	return nil
-}
