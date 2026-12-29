@@ -3,7 +3,7 @@ package env
 import (
 	"fmt"
 
-	"github.com/foomo/keel/markdown"
+	"github.com/foomo/keel/markdown" //nolint:staticcheck // deprecated together with the readme
 )
 
 // Readme returns a markdown table of all accessed environment variables.

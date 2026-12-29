@@ -20,7 +20,7 @@ import (
 	"github.com/foomo/keel/interfaces"
 	internalotel "github.com/foomo/keel/internal/otel"
 	"github.com/foomo/keel/log"
-	"github.com/foomo/keel/markdown"
+	"github.com/foomo/keel/markdown" //nolint:staticcheck // deprecated together with the readme
 	keelhttp "github.com/foomo/keel/net/http"
 	keelsemconv "github.com/foomo/keel/semconv"
 	"github.com/foomo/keel/service"
@@ -65,7 +65,7 @@ type Server struct {
 	syncClosers      []any
 	syncFinalClosers []any
 	syncClosersLock  sync.RWMutex
-	syncReadmers     []interfaces.Readmer
+	syncReadmers     []interfaces.Readmer //nolint:staticcheck // deprecated together with the readme
 	syncReadmersLock sync.RWMutex
 	syncProbes       map[healthz.Type][]any
 	syncProbesLock   sync.RWMutex
@@ -88,7 +88,7 @@ func NewServer(opts ...Option) *Server {
 	inst := &Server{
 		gracefulPeriod:  time.Duration(env.GetInt("KEEL_GRACEFUL_PERIOD", 30)) * time.Second,
 		shutdownSignals: []os.Signal{syscall.SIGINT, syscall.SIGTERM},
-		syncReadmers:    []interfaces.Readmer{},
+		syncReadmers:    []interfaces.Readmer{}, //nolint:staticcheck // deprecated together with the readme
 		syncProbes:      map[healthz.Type][]any{},
 		ctx:             context.Background(),
 		c:               config.Config(),
@@ -362,6 +362,8 @@ func (s *Server) Healthz() error {
 
 // Readme returns a markdown description of the registered services, health
 // probes and closers.
+//
+// Deprecated: Readme support will be removed in a future release.
 func (s *Server) Readme() string {
 	md := &markdown.Markdown{}
 
@@ -446,14 +448,14 @@ func (s *Server) addCloser(closer any, final bool) {
 	}
 }
 
-func (s *Server) readmers() []interfaces.Readmer {
+func (s *Server) readmers() []interfaces.Readmer { //nolint:staticcheck // deprecated together with the readme
 	s.syncReadmersLock.RLock()
 	defer s.syncReadmersLock.RUnlock()
 
 	return s.syncReadmers
 }
 
-func (s *Server) addReadmers(v ...interfaces.Readmer) {
+func (s *Server) addReadmers(v ...interfaces.Readmer) { //nolint:staticcheck // deprecated together with the readme
 	s.syncReadmersLock.Lock()
 	defer s.syncReadmersLock.Unlock()
 
