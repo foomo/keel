@@ -3,6 +3,7 @@ package roundtripware_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -202,7 +203,7 @@ func TestRetry_statusCode(t *testing.T) {
 			assert.Equal(t, tt.code, resp.StatusCode)
 
 			if tt.retry {
-				require.Error(t, err)
+				require.ErrorContains(t, err, fmt.Sprintf("status code not ok: %d", tt.code))
 				assert.Equal(t, 2, requests)
 			} else {
 				require.NoError(t, err)
