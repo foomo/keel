@@ -3,7 +3,7 @@ package roundtripware
 import (
 	"bytes"
 	"context"
-	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -44,7 +44,7 @@ func GetDefaultRetryOptions() RetryOptions {
 			case resp.StatusCode == http.StatusRequestTimeout,
 				resp.StatusCode == http.StatusTooManyRequests,
 				resp.StatusCode >= http.StatusInternalServerError:
-				return errors.New("status code not ok")
+				return fmt.Errorf("status code not ok: %d", resp.StatusCode)
 			default:
 				return nil
 			}
@@ -113,6 +113,9 @@ func RetryWithRetryIf(retryIf retry.RetryIfFunc) RetryOption {
 // Retry returns a RoundTripware that retries requests failing with an error
 // or rejected by the [RetryHandler]. It stops when the context of the request is
 // done, also while waiting for the next attempt.
+//
+// Requests are retried regardless of their method. A server may have processed a
+// POST or PATCH request although it failed, so it can be processed more than once.
 //
 // The request body is sent again using [http.Request.GetBody], which
 // [http.NewRequest] sets for the common in-memory readers. A request with a body
