@@ -46,6 +46,13 @@ func (c *testCloser) Close(ctx context.Context) error {
 	return c.err
 }
 
+// closerService is a [keel.Service] that does nothing but report its Close.
+type closerService struct {
+	testCloser
+}
+
+func (s *closerService) Start(_ context.Context) error { return nil }
+
 // testConn is a fake connection closer.
 type testConn struct {
 	closed atomic.Bool

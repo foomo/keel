@@ -111,35 +111,6 @@ func NewServer(opts ...Option) *Server {
 		inst.ctx, inst.cancel = context.WithCancel(inst.ctx)
 		inst.g, inst.gCtx = errgroup.WithContext(inst.ctx)
 		inst.gracefulCtx, inst.gracefulCancel = signal.NotifyContext(inst.gCtx, inst.shutdownSignals...)
-
-		// gracefully shutdown
-		inst.g.Go(func() error {
-			<-inst.gracefulCtx.Done()
-			inst.shutdown.Store(true)
-
-			// detach from the server context so closers get the full graceful period
-			// even if the server context has been canceled
-			timeoutCtx, timeoutCancel := context.WithTimeout(context.WithoutCancel(inst.ctx), inst.gracefulPeriod)
-			defer timeoutCancel()
-
-			inst.l.Info("keel closer closed",
-				log.Attribute(keelsemconv.KeelGracefulPeriod(inst.gracefulPeriod)),
-			)
-
-			// closers in registration order, then final closers in reverse
-			// registration order, then the internal telemetry providers
-			finalClosers := slices.Clone(inst.finalClosers())
-			slices.Reverse(finalClosers)
-			closers := slices.Concat(inst.closers(), finalClosers, []any{inst.traceProvider, inst.meterProvider, inst.loggerProvider})
-
-			inst.l.Info("keel closer closed: closers")
-
-			closeAll(timeoutCtx, inst.l, closers)
-
-			inst.l.Info("keel closer closed: complete")
-
-			return ErrServerShutdown
-		})
 	}
 
 	{ // setup telemetry
@@ -174,8 +145,43 @@ func NewServer(opts ...Option) *Server {
 		interfaces.ReadmeFunc(telemetry.Readme),
 	)
 
+	for _, initService := range inst.initServices {
+		if !IsCloser(initService) {
+			inst.l.Warn("unable to add closer", log.Attribute(keelsemconv.KeelCloserType(initService)))
+		}
+	}
+
 	// start init services
 	inst.startService(inst.initServices...)
+
+	// gracefully shutdown; started last, as it reads what is set up above
+	inst.g.Go(func() error {
+		<-inst.gracefulCtx.Done()
+		inst.shutdown.Store(true)
+
+		// detach from the server context so closers get the full graceful period
+		// even if the server context has been canceled
+		timeoutCtx, timeoutCancel := context.WithTimeout(context.WithoutCancel(inst.ctx), inst.gracefulPeriod)
+		defer timeoutCancel()
+
+		inst.l.Info("keel closer closed",
+			log.Attribute(keelsemconv.KeelGracefulPeriod(inst.gracefulPeriod)),
+		)
+
+		// closers in registration order, then final closers in reverse
+		// registration order, then the internal telemetry providers
+		finalClosers := slices.Clone(inst.finalClosers())
+		slices.Reverse(finalClosers)
+		closers := slices.Concat(inst.closers(), finalClosers, []any{inst.traceProvider, inst.meterProvider, inst.loggerProvider})
+
+		inst.l.Info("keel closer closed: closers")
+
+		closeAll(timeoutCtx, inst.l, closers)
+
+		inst.l.Info("keel closer closed: complete")
+
+		return ErrServerShutdown
+	})
 
 	return inst
 }
@@ -375,18 +381,17 @@ func (s *Server) Readme() string {
 }
 
 // Run starts the registered services and blocks until the server has shut down,
-// either gracefully after a shutdown signal or because a service failed. The
+// either gracefully after a shutdown signal or because a service failed. If the
+// shutdown started before Run is called, the services are not started. The
 // outcome is logged; Run does not exit the process.
 func (s *Server) Run() {
 	s.l.With(log.Attributes(telemetry.EnvAttributes()...)...).Info("starting keel server")
 	defer s.cancel()
 
-	// start services
-	s.startService(s.services...)
-
-	// add init services to closers
-	for _, initService := range s.initServices {
-		s.AddClosers(initService)
+	// start services, unless the shutdown has already started: the closers may have
+	// run by now, so nothing would stop them
+	if s.gracefulCtx.Err() == nil {
+		s.startService(s.services...)
 	}
 
 	// set running
@@ -402,11 +407,22 @@ func (s *Server) Run() {
 	}
 }
 
+// closers returns the registered closers followed by the init services, which
+// run since [NewServer] and serve e.g. the health probes until the others are
+// closed.
 func (s *Server) closers() []any {
 	s.syncClosersLock.RLock()
 	defer s.syncClosersLock.RUnlock()
 
-	return s.syncClosers
+	closers := slices.Clone(s.syncClosers)
+
+	for _, initService := range s.initServices {
+		if IsCloser(initService) && !contains(closers, any(initService)) && !contains(s.syncFinalClosers, any(initService)) {
+			closers = append(closers, initService)
+		}
+	}
+
+	return closers
 }
 
 func (s *Server) finalClosers() []any {
