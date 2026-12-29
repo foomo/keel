@@ -41,11 +41,11 @@ func main() {
 	// pretty print output (default: true)
 	// OTEL_EXPORTER_STDOUT_PRETTY_PRINT="true"
 	//
-	// disable host metrics (default: true)
-	// OTEL_METRICS_HOST_ENABLED="false"
+	// enable host metrics (default: false)
+	// OTEL_METRICS_HOST_ENABLED="true"
 	//
-	// disable runtime metrics (default: true)
-	// OTEL_METRICS_RUNTIME_ENABLED="false"
+	// enable runtime metrics (default: false)
+	// OTEL_METRICS_RUNTIME_ENABLED="true"
 	//
 	// OTEL_TRACE_RATIO="0.5"
 	svr := keel.NewServer(
