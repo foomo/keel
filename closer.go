@@ -22,50 +22,54 @@ func closeAll(ctx context.Context, l *zap.Logger, closers []any) {
 			continue
 		}
 
-		var err error
-
 		cl := log.WithAttributes(l, keelsemconv.KeelCloserType(closer))
-		switch c := closer.(type) {
-		case interfaces.Closer:
-			c.Close()
-		case interfaces.ErrorCloser:
-			err = c.Close()
-		case interfaces.CloserWithContext:
-			c.Close(ctx)
-		case interfaces.ErrorCloserWithContext:
-			err = c.Close(ctx)
-		case interfaces.Shutdowner:
-			c.Shutdown()
-		case interfaces.ErrorShutdowner:
-			err = c.Shutdown()
-		case interfaces.ShutdownerWithContext:
-			c.Shutdown(ctx)
-		case interfaces.ErrorShutdownerWithContext:
-			err = c.Shutdown(ctx)
-		case interfaces.Stopper:
-			c.Stop()
-		case interfaces.ErrorStopper:
-			err = c.Stop()
-		case interfaces.StopperWithContext:
-			c.Stop(ctx)
-		case interfaces.ErrorStopperWithContext:
-			err = c.Stop(ctx)
-		case interfaces.Unsubscriber:
-			c.Unsubscribe()
-		case interfaces.ErrorUnsubscriber:
-			err = c.Unsubscribe()
-		case interfaces.UnsubscriberWithContext:
-			c.Unsubscribe(ctx)
-		case interfaces.ErrorUnsubscriberWithContext:
-			err = c.Unsubscribe(ctx)
-		}
-
-		if err != nil {
+		if err := closeOne(ctx, closer); err != nil {
 			log.WithError(cl, err).Warn("keel closer failed")
 		} else {
 			cl.Debug("keel closer closed")
 		}
 	}
+}
+
+// closeOne calls the matching close method of closer, passing ctx if it is
+// accepted, and returns its error. It returns nil if closer has no such method.
+func closeOne(ctx context.Context, closer any) error {
+	switch c := closer.(type) {
+	case interfaces.Closer:
+		c.Close()
+	case interfaces.ErrorCloser:
+		return c.Close()
+	case interfaces.CloserWithContext:
+		c.Close(ctx)
+	case interfaces.ErrorCloserWithContext:
+		return c.Close(ctx)
+	case interfaces.Shutdowner:
+		c.Shutdown()
+	case interfaces.ErrorShutdowner:
+		return c.Shutdown()
+	case interfaces.ShutdownerWithContext:
+		c.Shutdown(ctx)
+	case interfaces.ErrorShutdownerWithContext:
+		return c.Shutdown(ctx)
+	case interfaces.Stopper:
+		c.Stop()
+	case interfaces.ErrorStopper:
+		return c.Stop()
+	case interfaces.StopperWithContext:
+		c.Stop(ctx)
+	case interfaces.ErrorStopperWithContext:
+		return c.Stop(ctx)
+	case interfaces.Unsubscriber:
+		c.Unsubscribe()
+	case interfaces.ErrorUnsubscriber:
+		return c.Unsubscribe()
+	case interfaces.UnsubscriberWithContext:
+		c.Unsubscribe(ctx)
+	case interfaces.ErrorUnsubscriberWithContext:
+		return c.Unsubscribe(ctx)
+	}
+
+	return nil
 }
 
 // IsCloser reports whether v implements any of the closer interfaces declared

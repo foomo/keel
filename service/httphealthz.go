@@ -42,11 +42,12 @@ var (
 //   - path/readiness runs [healthz.TypeAlways] and [healthz.TypeReadiness] probes
 //   - path/startup runs [healthz.TypeAlways] and [healthz.TypeStartup] probes
 //
-// Each endpoint responds 200 OK when all probes pass and 503 Service Unavailable
-// at the first failing probe. probes is read on every request without
-// synchronization, so it must not be modified once the service has been started,
-// which for init services happens in keel.NewServer, before Run. Use
-// [NewHealthzFunc] to add probes later.
+// Each endpoint responds 200 OK when all probes pass and 503 Service
+// Unavailable at the first failing probe, whose error is only logged at debug
+// level. probes is read on every request without synchronization, so it must
+// not be modified once the service has been started, which for init services
+// happens in keel.NewServer, before Run. Use [NewHealthzFunc] to add probes
+// later.
 func NewHealthz(l *zap.Logger, name, addr, path string, probes map[healthz.Type][]any) *HTTP {
 	return NewHealthzFunc(l, name, addr, path, func() map[healthz.Type][]any { return probes })
 }

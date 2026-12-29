@@ -15,7 +15,10 @@ import (
 	"github.com/foomo/keel/telemetry"
 )
 
-// Option configures a [Server] in [NewServer].
+// Option configures a [Server] in [NewServer]. Options are applied in order and
+// use the context, configuration and logger set so far, so pass [WithContext],
+// [WithConfig] and [WithLogger] first. An option that fails to create its
+// OpenTelemetry provider logs the error and exits the process.
 type Option func(inst *Server)
 
 // WithLogger sets the server logger. Defaults to [log.Logger].
@@ -41,7 +44,7 @@ func WithConfig(c *viper.Viper) Option {
 
 // WithRemoteConfig adds a remote configuration source using
 // [config.WithRemoteConfig] unless config.remote.enabled is false. Failing to
-// add the source is fatal.
+// add the source is fatal, also if the configuration already has a remote source.
 func WithRemoteConfig(provider, endpoint, path string) Option {
 	return func(inst *Server) {
 		if config.GetBool(inst.Config(), "config.remote.enabled", true)() {
@@ -60,7 +63,9 @@ func WithContext(ctx context.Context) Option {
 }
 
 // WithShutdownSignals sets the signals that trigger graceful shutdown. Defaults
-// to SIGINT and SIGTERM.
+// to SIGINT and SIGTERM. Do not pass an empty list: every signal then triggers
+// it, including SIGURG, which the Go runtime sends to its own process, so the
+// server stops at a random time.
 func WithShutdownSignals(shutdownSignals ...os.Signal) Option {
 	return func(inst *Server) {
 		inst.shutdownSignals = shutdownSignals
@@ -92,12 +97,19 @@ func WithHTTPZapService(enabled bool) Option {
 }
 
 // WithHTTPViperService registers the configuration service from
-// [service.NewDefaultHTTPViper] as an init service. enabled is the default for
-// the service.viper.enabled config key.
+// [service.NewHTTPViper] with the default name, address and path as an init
+// service for the server configuration. enabled is the default for the
+// service.viper.enabled config key.
 func WithHTTPViperService(enabled bool) Option {
 	return func(inst *Server) {
 		if config.GetBool(inst.Config(), "service.viper.enabled", enabled)() {
-			svs := service.NewDefaultHTTPViper(inst.Logger())
+			svs := service.NewHTTPViper(
+				inst.Logger(),
+				inst.Config(),
+				service.DefaultHTTPViperName,
+				service.DefaultHTTPViperAddr,
+				service.DefaultHTTPViperPath,
+			)
 			inst.initServices = append(inst.initServices, svs)
 			inst.AddAlwaysHealthzers(svs)
 		}
@@ -114,8 +126,9 @@ func WithHTTPViperService(enabled bool) Option {
 //	  (per-signal override: OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_PROTOCOL)
 //
 // A signal set to none leaves its provider unset, so the server falls back to a
-// no-op provider. Call this before [WithPushgatewayMeter] so its nil meter-provider
-// guard still fires when OTEL_METRICS_EXPORTER is none.
+// no-op provider. Pass it before [WithPushgatewayMeter], which only creates a
+// Prometheus meter provider if none is configured. In the reverse order a
+// configured OTEL_METRICS_EXPORTER replaces that provider without shutting it down.
 func WithTelemetry() Option {
 	return func(inst *Server) {
 		traceProvider, err := telemetry.NewTraceProviderFromEnv(inst.ctx)

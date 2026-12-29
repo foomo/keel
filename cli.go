@@ -20,7 +20,7 @@ const (
 // RunFunc is the cobra RunE signature used by [CLI] commands.
 type RunFunc = func(cmd *cobra.Command, args []string) error
 
-// CLI dispatches one binary to one of several named [cobra.Command]s, e.g. to
+// CLI dispatches one binary to one of several named [cobra.Command] values, e.g. to
 // reuse one image as main container, initContainer, native sidecar and helm
 // hook Job. Name hook commands after what they do, e.g. "migrate", since one
 // Job usually serves several hooks (helm.sh/hook: pre-install,pre-upgrade).
@@ -28,7 +28,8 @@ type RunFunc = func(cmd *cobra.Command, args []string) error
 // Each command builds and runs its own [Server] or [Job], so only the selected
 // command constructs a runtime. The command is selected from the arguments,
 // else the KEEL_COMMAND environment variable, else the default command (see
-// [CLIWithDefault] and [CLI.AddServer]).
+// [CLIWithDefault] and [CLI.AddServer]). Create it with [NewCLI]; the zero value
+// is not usable.
 type CLI struct {
 	root *cobra.Command
 	def  string
@@ -53,7 +54,8 @@ func NewCLI(opts ...CLIOption) *CLI {
 	return inst
 }
 
-// Root returns the root command, e.g. to add persistent flags or a version.
+// Root returns the root command, e.g. to add persistent flags or to set a Version,
+// which adds a --version flag. The -v shorthand is passed to the default command.
 func (c *CLI) Root() *cobra.Command {
 	return c.root
 }
@@ -116,15 +118,15 @@ func (c *CLI) Run() {
 
 // Execute selects and runs a command. Without args the KEEL_COMMAND
 // environment variable selects the command. If args select no command, e.g.
-// none or only flags, the default command is prepended unless help is
-// requested.
+// none or only flags, the default command is prepended unless help or the
+// version is requested.
 func (c *CLI) Execute(args []string) error {
 	// an empty KEEL_COMMAND (e.g. unset helm value) falls back to the default
 	if name := env.Get("KEEL_COMMAND", ""); len(args) == 0 && name != "" {
 		args = []string{name}
 	}
 
-	if c.def != "" && !slices.ContainsFunc(args, func(v string) bool { return v == "-h" || v == "--help" }) {
+	if c.def != "" && !slices.ContainsFunc(args, func(v string) bool { return v == "-h" || v == "--help" || v == "--version" && c.root.Version != "" }) {
 		// unknown commands, and cobra's lazily added "help" and "completion", return an error
 		if cmd, _, err := c.root.Find(args); err == nil && cmd == c.root {
 			args = append([]string{c.def}, args...)

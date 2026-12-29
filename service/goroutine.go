@@ -66,7 +66,8 @@ func NewGoRoutine(l *zap.Logger, name string, handler GoRoutineFn, opts ...GoRou
 // ------------------------------------------------------------------------------------------------
 
 // GoRoutineWithParallel sets the number of goroutines running the handler
-// concurrently. Defaults to 1.
+// concurrently. Defaults to 1. A failing handler does not stop the others:
+// [GoRoutine.Start] returns its error once all of them have returned.
 func GoRoutineWithParallel(v int) GoRoutineOption {
 	return func(o *GoRoutine) {
 		o.parallel = v

@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -10,6 +11,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func ExampleGet() {
+	c := viper.New()
+
+	addr := config.Get(c, "service.addr", ":8080")
+	fmt.Println(addr())
+
+	// getters return the current value
+	config.Set(c, "service.addr", ":9090")
+	fmt.Println(addr())
+	// Output:
+	// :8080
+	// :9090
+}
 
 func TestGet(t *testing.T) {
 	c := viper.New()

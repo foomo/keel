@@ -10,6 +10,7 @@ type Readmer interface {
 // ReadmeHandler adapts a func() string into a value satisfying [Readmer].
 // Use [ReadmeFunc] to construct one.
 type ReadmeHandler struct {
+	// Value returns the documentation. It must not be nil.
 	Value func() string
 }
 

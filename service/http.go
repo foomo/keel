@@ -83,9 +83,9 @@ func (s *HTTP) String() string {
 }
 
 // Start listens on the configured address and serves requests with ctx as the
-// base request context, blocking until the server is shut down. It returns an
-// error if the address cannot be bound or serving fails; a graceful shutdown
-// returns nil.
+// base request context. It blocks until [HTTP.Close] is called and then returns
+// nil, while Close still waits for active requests. It returns an error if the
+// address cannot be bound or serving fails.
 func (s *HTTP) Start(ctx context.Context) error {
 	var fields []zap.Field
 
@@ -114,6 +114,7 @@ func (s *HTTP) Start(ctx context.Context) error {
 	}
 
 	s.running.Store(true)
+	defer s.running.Store(false)
 
 	if err := s.server.Serve(ln); errors.Is(err, http.ErrServerClosed) {
 		return nil

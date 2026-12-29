@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/foomo/keel/interfaces"
 	"go.uber.org/zap"
 
 	"github.com/foomo/keel/log"
@@ -15,7 +14,8 @@ import (
 // runtime depending on the result of an enabled function. The enabled function
 // is polled once per second; when it flips to true a fresh service is created
 // with the [ServiceFn] and started, when it flips to false the service is
-// closed. Failing to start or close a service dynamically is fatal.
+// closed. The service must satisfy [IsCloser], otherwise it keeps running when it
+// is disabled. Failing to start or close a service dynamically is fatal.
 type ServiceEnabler struct {
 	l               *zap.Logger
 	ctx             context.Context
@@ -123,25 +123,7 @@ func (w *ServiceEnabler) disable(ctx context.Context) error {
 	w.setEnabled(false)
 	w.l.Info("stopping dynamic service")
 
-	if i, ok := interfaces.IsCloser(w.service); ok {
-		i.Close()
-		return nil
-	}
-
-	if i, ok := interfaces.IsErrorCloser(w.service); ok {
-		return i.Close()
-	}
-
-	if i, ok := interfaces.IsCloserWithContext(w.service); ok {
-		i.Close(ctx)
-		return nil
-	}
-
-	if i, ok := interfaces.IsErrorCloserWithContext(w.service); ok {
-		return i.Close(ctx)
-	}
-
-	return nil
+	return closeOne(ctx, w.service)
 }
 
 // watch polls enabledFn once per second until the enabler is closed and enables

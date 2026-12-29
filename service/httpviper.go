@@ -55,8 +55,9 @@ func NewHTTPViper(l *zap.Logger, c *viper.Viper, name, addr, path string) *HTTP 
 	return NewHTTP(l, name, addr, handler)
 }
 
-// NewDefaultHTTPViper returns [NewHTTPViper] for [config.Config] using
-// [DefaultHTTPViperName], [DefaultHTTPViperAddr] and [DefaultHTTPViperPath].
+// NewDefaultHTTPViper returns [NewHTTPViper] for the global [config.Config] using
+// [DefaultHTTPViperName], [DefaultHTTPViperAddr] and [DefaultHTTPViperPath]. For a
+// server with its own config, pass that config to [NewHTTPViper] instead.
 func NewDefaultHTTPViper(l *zap.Logger) *HTTP {
 	return NewHTTPViper(
 		l,

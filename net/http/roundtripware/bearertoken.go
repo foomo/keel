@@ -10,7 +10,9 @@ import (
 type (
 	// BearerTokenOptions configures the [BearerToken] RoundTripware.
 	BearerTokenOptions struct {
+		// Header is the name of the request header holding the token.
 		Header string
+		// Scheme is the prefix of the token, including any trailing space.
 		Scheme string
 	}
 	// BearerTokenOption configures [BearerTokenOptions].

@@ -1,11 +1,14 @@
 package rbac
 
 // Decision is the result of evaluating a single request against a
-// [Matcher]. Rule is nil when no rule matched (the default policy
-// applied); Roles and Authed are the values returned by the extractor.
+// [Matcher].
 type Decision struct {
+	// Outcome is the verdict for the request.
 	Outcome Outcome
-	Rule    *CompiledRule
-	Roles   []string
-	Authed  bool
+	// Rule is the matched rule, or nil if the default policy applied.
+	Rule *CompiledRule
+	// Roles are the roles returned by the extractor.
+	Roles []string
+	// Authed is the authentication state returned by the extractor.
+	Authed bool
 }

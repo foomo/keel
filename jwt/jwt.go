@@ -8,7 +8,9 @@ import (
 type (
 	// JWT signs and parses RS256 tokens. Create it with [New].
 	JWT struct {
-		// Key is the current key used for signing and verification.
+		// Key is the current key used for signing. [New] passes it to
+		// [DefaultKeyFunc] for verification, so changing it afterwards only
+		// affects signing.
 		Key Key
 		// KeyFunc resolves the verification key for a parsed token.
 		KeyFunc jwt.Keyfunc

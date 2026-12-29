@@ -7,8 +7,8 @@
 // Healthz and Close(ctx) error so they double as health probes and closers.
 //
 // The package also provides constructors for keel's built-in internal HTTP
-// services, each with a NewDefaultHTTPXxx variant using the DefaultHTTPXxx
-// name, address and path variables:
+// services. DefaultHTTPXxx variables hold the default name, address and path. All
+// but [NewHealthz] have a NewDefaultHTTPXxx variant using them:
 //
 //   - [NewHealthz]: Kubernetes health probes (default :9400/healthz)
 //   - [NewHTTPPrometheus]: Prometheus metrics (default :9200/metrics)

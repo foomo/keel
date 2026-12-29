@@ -3,6 +3,7 @@ package keel_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +15,26 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
 )
+
+func ExampleNewJob() {
+	job := keel.NewJob(
+		keel.JobWithName("migration"),
+		keel.JobWithLogger(zap.NewNop()),
+	)
+
+	job.AddStep("migrate", func(_ context.Context, _ *zap.Logger) error {
+		fmt.Println("migrating")
+		return nil
+	})
+	job.AddStep("verify", func(_ context.Context, _ *zap.Logger) error {
+		return errors.New("schema mismatch")
+	})
+
+	fmt.Println(job.RunE())
+	// Output:
+	// migrating
+	// schema mismatch
+}
 
 func TestJob_StepsRunInOrder(t *testing.T) {
 	t.Parallel()
