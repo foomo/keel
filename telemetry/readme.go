@@ -1,7 +1,7 @@
 package telemetry
 
 import (
-	"github.com/foomo/keel/markdown"
+	"github.com/foomo/keel/markdown" //nolint:staticcheck // deprecated together with the readme
 	"github.com/prometheus/client_golang/prometheus"
 )
 
