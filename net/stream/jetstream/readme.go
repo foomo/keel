@@ -1,7 +1,7 @@
 package jetstream
 
 import (
-	"github.com/foomo/keel/markdown"
+	"github.com/foomo/keel/markdown" //nolint:staticcheck // deprecated together with the readme
 )
 
 type (
@@ -30,6 +30,8 @@ var (
 
 // Readme returns a markdown table of all publishers and subscribers created
 // in this process, or an empty string if there are none.
+//
+// Deprecated: Readme support will be removed in a future release.
 func Readme() string {
 	if len(publishers) == 0 && len(subscribers) == 0 {
 		return ""

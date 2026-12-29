@@ -3,12 +3,14 @@ package keelmongo
 import (
 	"strings"
 
-	"github.com/foomo/keel/markdown"
+	"github.com/foomo/keel/markdown" //nolint:staticcheck // deprecated together with the readme
 )
 
 // Readme returns a Markdown section listing every database, collection and
 // named index registered through [NewCollection]. It returns an empty string
 // if none are registered. It is safe for concurrent use.
+//
+// Deprecated: Readme support will be removed in a future release.
 func Readme() string {
 	var rows [][]string
 

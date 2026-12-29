@@ -4,12 +4,14 @@ import (
 	"net/http"
 
 	"github.com/foomo/keel/interfaces"
-	"github.com/foomo/keel/markdown"
+	"github.com/foomo/keel/markdown" //nolint:staticcheck // deprecated together with the readme
 	"go.uber.org/zap"
 )
 
 // Default name, address and path of the service returned by
 // [NewDefaultHTTPReadme].
+//
+// Deprecated: Readme support will be removed in a future release.
 var (
 	DefaultHTTPReadmeName = "readme"
 	DefaultHTTPReadmeAddr = "localhost:9001"
