@@ -613,6 +613,75 @@ func TestServerShutdownInitServices(t *testing.T) {
 	}
 }
 
+// TestServerShutdownInitServiceOnce asserts an init service that is also
+// registered as a closer is closed only once, in the order of its registration.
+func TestServerShutdownInitServiceOnce(t *testing.T) {
+	t.Parallel()
+
+	calls := make(chan closerCall, 4)
+	closer := &closerService{testCloser{name: "closer", calls: calls}}
+	final := &closerService{testCloser{name: "final", calls: calls}}
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zaptest.NewLogger(t)),
+		keel.WithInitService(final),
+		keel.WithInitService(closer),
+	)
+	svr.AddCloser(closer)
+	svr.AddFinalCloser(final)
+
+	done := startServer(t, svr)
+
+	svr.ShutdownCancel()()
+	receive(t, done, "server did not stop")
+
+	for _, name := range []string{"closer", "final"} {
+		require.Equal(t, name, receive(t, calls, "closer was not called").name)
+	}
+
+	require.Empty(t, calls)
+}
+
+// TestServerShutdownInNewServer asserts a shutdown that starts while NewServer
+// is running stops the init services, without a data race on the server.
+func TestServerShutdownInNewServer(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	svr := keel.NewServer(
+		keel.WithContext(ctx),
+		// other loggers synchronize the goroutines, which hides the race
+		keel.WithLogger(zap.NewNop()),
+		keel.WithInitService(newTestConnService(&testConn{})),
+	)
+
+	receive(t, startServer(t, svr), "server did not stop")
+}
+
+// TestServerInitServiceNotCloser asserts a warning is logged for an init service
+// that cannot be stopped.
+func TestServerInitServiceNotCloser(t *testing.T) {
+	t.Parallel()
+
+	core, logs := observer.New(zap.WarnLevel)
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zap.New(core)),
+		keel.WithInitService(keel.ServiceFunc(func(context.Context) error { return nil })),
+	)
+
+	require.Equal(t, 1, logs.FilterMessage("unable to add closer").Len())
+
+	done := startServer(t, svr)
+
+	svr.ShutdownCancel()()
+	receive(t, done, "server did not stop")
+}
+
 // TestServerGracefulPeriodExceeded asserts the graceful period bounds the
 // shutdown: a hanging closer is given up on and the remaining closers still run.
 func TestServerGracefulPeriodExceeded(t *testing.T) {

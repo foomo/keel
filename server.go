@@ -111,35 +111,6 @@ func NewServer(opts ...Option) *Server {
 		inst.ctx, inst.cancel = context.WithCancel(inst.ctx)
 		inst.g, inst.gCtx = errgroup.WithContext(inst.ctx)
 		inst.gracefulCtx, inst.gracefulCancel = signal.NotifyContext(inst.gCtx, inst.shutdownSignals...)
-
-		// gracefully shutdown
-		inst.g.Go(func() error {
-			<-inst.gracefulCtx.Done()
-			inst.shutdown.Store(true)
-
-			// detach from the server context so closers get the full graceful period
-			// even if the server context has been canceled
-			timeoutCtx, timeoutCancel := context.WithTimeout(context.WithoutCancel(inst.ctx), inst.gracefulPeriod)
-			defer timeoutCancel()
-
-			inst.l.Info("keel closer closed",
-				log.Attribute(keelsemconv.KeelGracefulPeriod(inst.gracefulPeriod)),
-			)
-
-			// closers in registration order, then final closers in reverse
-			// registration order, then the internal telemetry providers
-			finalClosers := slices.Clone(inst.finalClosers())
-			slices.Reverse(finalClosers)
-			closers := slices.Concat(inst.closers(), finalClosers, []any{inst.traceProvider, inst.meterProvider, inst.loggerProvider})
-
-			inst.l.Info("keel closer closed: closers")
-
-			closeAll(timeoutCtx, inst.l, closers)
-
-			inst.l.Info("keel closer closed: complete")
-
-			return ErrServerShutdown
-		})
 	}
 
 	{ // setup telemetry
@@ -174,8 +145,43 @@ func NewServer(opts ...Option) *Server {
 		interfaces.ReadmeFunc(telemetry.Readme),
 	)
 
+	for _, initService := range inst.initServices {
+		if !IsCloser(initService) {
+			inst.l.Warn("unable to add closer", log.Attribute(keelsemconv.KeelCloserType(initService)))
+		}
+	}
+
 	// start init services
 	inst.startService(inst.initServices...)
+
+	// gracefully shutdown; started last, as it reads what is set up above
+	inst.g.Go(func() error {
+		<-inst.gracefulCtx.Done()
+		inst.shutdown.Store(true)
+
+		// detach from the server context so closers get the full graceful period
+		// even if the server context has been canceled
+		timeoutCtx, timeoutCancel := context.WithTimeout(context.WithoutCancel(inst.ctx), inst.gracefulPeriod)
+		defer timeoutCancel()
+
+		inst.l.Info("keel closer closed",
+			log.Attribute(keelsemconv.KeelGracefulPeriod(inst.gracefulPeriod)),
+		)
+
+		// closers in registration order, then final closers in reverse
+		// registration order, then the internal telemetry providers
+		finalClosers := slices.Clone(inst.finalClosers())
+		slices.Reverse(finalClosers)
+		closers := slices.Concat(inst.closers(), finalClosers, []any{inst.traceProvider, inst.meterProvider, inst.loggerProvider})
+
+		inst.l.Info("keel closer closed: closers")
+
+		closeAll(timeoutCtx, inst.l, closers)
+
+		inst.l.Info("keel closer closed: complete")
+
+		return ErrServerShutdown
+	})
 
 	return inst
 }
