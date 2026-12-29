@@ -373,18 +373,17 @@ func (s *Server) Readme() string {
 }
 
 // Run starts the registered services and blocks until the server has shut down,
-// either gracefully after a shutdown signal or because a service failed. The
+// either gracefully after a shutdown signal or because a service failed. If the
+// shutdown started before Run is called, the services are not started. The
 // outcome is logged; Run does not exit the process.
 func (s *Server) Run() {
 	s.l.With(log.Attributes(telemetry.EnvAttributes()...)...).Info("starting keel server")
 	defer s.cancel()
 
-	// start services
-	s.startService(s.services...)
-
-	// add init services to closers
-	for _, initService := range s.initServices {
-		s.AddClosers(initService)
+	// start services, unless the shutdown has already started: the closers may have
+	// run by now, so nothing would stop them
+	if s.gracefulCtx.Err() == nil {
+		s.startService(s.services...)
 	}
 
 	// set running
@@ -400,11 +399,22 @@ func (s *Server) Run() {
 	}
 }
 
+// closers returns the registered closers followed by the init services, which
+// run since [NewServer] and serve e.g. the health probes until the others are
+// closed.
 func (s *Server) closers() []any {
 	s.syncClosersLock.RLock()
 	defer s.syncClosersLock.RUnlock()
 
-	return s.syncClosers
+	closers := slices.Clone(s.syncClosers)
+
+	for _, initService := range s.initServices {
+		if IsCloser(initService) && !contains(closers, any(initService)) && !contains(s.syncFinalClosers, any(initService)) {
+			closers = append(closers, initService)
+		}
+	}
+
+	return closers
 }
 
 func (s *Server) finalClosers() []any {

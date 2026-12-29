@@ -563,6 +563,56 @@ func TestServerShutdownServiceBeforeConnection(t *testing.T) {
 	require.Equal(t, 1, logs.FilterMessage("keel server stopped").Len())
 }
 
+// TestServerShutdownBeforeRun asserts Run returns if the shutdown started before
+// it was called, closes the init services and does not start the others, even if
+// they were added too late to be closed.
+func TestServerShutdownBeforeRun(t *testing.T) {
+	t.Parallel()
+
+	core, logs := observer.New(zap.InfoLevel)
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zap.New(core)),
+		keel.WithInitService(newTestConnService(&testConn{})),
+	)
+
+	svr.ShutdownCancel()()
+	require.Eventually(t, func() bool {
+		return logs.FilterMessage("keel closer closed: complete").Len() == 1
+	}, 5*time.Second, 10*time.Millisecond, "closers did not run")
+
+	svr.AddService(newTestConnService(&testConn{}))
+
+	receive(t, startServer(t, svr), "server did not stop")
+	require.Equal(t, 1, logs.FilterMessage("keel server stopped").Len())
+}
+
+// TestServerShutdownInitServices asserts init services are closed after the
+// services and closers added later, but before the final closers.
+func TestServerShutdownInitServices(t *testing.T) {
+	t.Parallel()
+
+	calls := make(chan closerCall, 3)
+
+	svr := keel.NewServer(
+		keel.WithContext(t.Context()),
+		keel.WithLogger(zaptest.NewLogger(t)),
+		keel.WithInitService(&closerService{testCloser{name: "init", calls: calls}}),
+	)
+	svr.AddFinalCloser(&testCloser{name: "final", calls: calls})
+	svr.AddCloser(&testCloser{name: "closer", calls: calls})
+
+	done := startServer(t, svr)
+
+	svr.ShutdownCancel()()
+	receive(t, done, "server did not stop")
+
+	for _, name := range []string{"closer", "init", "final"} {
+		require.Equal(t, name, receive(t, calls, "closer was not called").name)
+	}
+}
+
 // TestServerGracefulPeriodExceeded asserts the graceful period bounds the
 // shutdown: a hanging closer is given up on and the remaining closers still run.
 func TestServerGracefulPeriodExceeded(t *testing.T) {
