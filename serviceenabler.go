@@ -17,16 +17,16 @@ import (
 // closed. The service must satisfy [IsCloser], otherwise it keeps running when it
 // is disabled. Failing to start or close a service dynamically is fatal.
 type ServiceEnabler struct {
-	l               *zap.Logger
-	ctx             context.Context
-	name            string
-	service         Service
-	serviceFn       ServiceFn
-	syncEnabled     bool
-	syncEnabledLock sync.RWMutex
-	enabledFn       func() bool
-	syncClosed      bool
-	syncClosedLock  sync.RWMutex
+	l         *zap.Logger
+	name      string
+	serviceFn ServiceFn
+	enabledFn func() bool
+	// syncLock guards the fields below. It is held while a service is created, so
+	// that Close either stops the service or prevents its creation.
+	syncLock    sync.RWMutex
+	syncService Service
+	syncEnabled bool
+	syncClosed  bool
 }
 
 // NewServiceEnabler returns a [ServiceEnabler] named name that creates its
@@ -51,11 +51,10 @@ func (w *ServiceEnabler) Name() string {
 // it is enabled. While the wrapped service is enabled, Start blocks for as long
 // as the wrapped service's Start does and returns its error.
 func (w *ServiceEnabler) Start(ctx context.Context) error {
-	w.ctx = ctx
-	w.watch(w.ctx) //nolint:contextcheck
+	w.watch(ctx)
 
 	if w.enabled() {
-		if err := w.enable(w.ctx); err != nil { //nolint:contextcheck
+		if err := w.enable(ctx); err != nil {
 			return err
 		}
 	} else {
@@ -66,14 +65,14 @@ func (w *ServiceEnabler) Start(ctx context.Context) error {
 }
 
 // Close stops watching the enabled function and closes the wrapped service if
-// it is enabled. The wrapped service is closed with the context passed to
-// Start rather than ctx.
+// it is enabled. The wrapped service is closed with ctx. After Close no service is
+// started anymore.
 func (w *ServiceEnabler) Close(ctx context.Context) error {
 	l := log.WithServiceName(w.l, w.Name())
 	w.setClosed(true)
 
 	if w.enabled() {
-		if err := w.disable(w.ctx); err != nil { //nolint:contextcheck
+		if err := w.disable(ctx); err != nil {
 			return err
 		}
 	} else {
@@ -84,46 +83,69 @@ func (w *ServiceEnabler) Close(ctx context.Context) error {
 }
 
 func (w *ServiceEnabler) closed() bool {
-	w.syncClosedLock.RLock()
-	defer w.syncClosedLock.RUnlock()
+	w.syncLock.RLock()
+	defer w.syncLock.RUnlock()
 
 	return w.syncClosed
 }
 
 func (w *ServiceEnabler) setClosed(v bool) {
-	w.syncClosedLock.Lock()
-	defer w.syncClosedLock.Unlock()
+	w.syncLock.Lock()
+	defer w.syncLock.Unlock()
 
 	w.syncClosed = v
 }
 
 func (w *ServiceEnabler) enabled() bool {
-	w.syncEnabledLock.RLock()
-	defer w.syncEnabledLock.RUnlock()
+	w.syncLock.RLock()
+	defer w.syncLock.RUnlock()
 
 	return w.syncEnabled
 }
 
-func (w *ServiceEnabler) setEnabled(v bool) {
-	w.syncEnabledLock.Lock()
-	defer w.syncEnabledLock.Unlock()
-
-	w.syncEnabled = v
-}
-
 func (w *ServiceEnabler) enable(ctx context.Context) error {
-	w.setEnabled(true)
-	w.service = w.serviceFn()
+	service := w.create()
+	if service == nil {
+		return nil
+	}
+
 	w.l.Info("starting dynamic service")
 
-	return w.service.Start(ctx)
+	return service.Start(ctx)
+}
+
+// create creates and returns the wrapped service, or nil if the enabler is closed.
+func (w *ServiceEnabler) create() Service {
+	w.syncLock.Lock()
+	defer w.syncLock.Unlock()
+
+	if w.syncClosed {
+		return nil
+	}
+
+	w.syncEnabled = true
+	w.syncService = w.serviceFn()
+
+	return w.syncService
 }
 
 func (w *ServiceEnabler) disable(ctx context.Context) error {
-	w.setEnabled(false)
 	w.l.Info("stopping dynamic service")
 
-	return closeOne(ctx, w.service)
+	return closeOne(ctx, w.remove())
+}
+
+// remove returns the wrapped service, or nil if there is none. The service is
+// returned only once, so it is not closed twice.
+func (w *ServiceEnabler) remove() Service {
+	w.syncLock.Lock()
+	defer w.syncLock.Unlock()
+
+	service := w.syncService
+	w.syncEnabled = false
+	w.syncService = nil
+
+	return service
 }
 
 // watch polls enabledFn once per second until the enabler is closed and enables
