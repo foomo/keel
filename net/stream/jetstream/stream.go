@@ -229,8 +229,7 @@ func (s *Stream) Info() *nats.StreamInfo {
 }
 
 // Publisher returns a [Publisher] for subject using the stream's namespace
-// and JSON encoding unless overridden by opts. It is recorded for [Readme], which
-// is not safe for concurrent use, also across streams.
+// and JSON encoding unless overridden by opts. It is recorded for [Readme].
 func (s *Stream) Publisher(subject string, opts ...PublisherOption) *Publisher {
 	pub := &Publisher{
 		stream:    s,
@@ -251,6 +250,10 @@ func (s *Stream) Publisher(subject string, opts ...PublisherOption) *Publisher {
 			Namespace: s.namespace,
 			Subject:   subject,
 		}
+
+		registryMu.Lock()
+		defer registryMu.Unlock()
+
 		if !slices.ContainsFunc(publishers, func(p publisher) bool {
 			return p.Stream == value.Stream && p.Namespace == value.Namespace && p.Subject == value.Subject
 		}) {
@@ -262,8 +265,7 @@ func (s *Stream) Publisher(subject string, opts ...PublisherOption) *Publisher {
 }
 
 // Subscriber returns a [Subscriber] for subject using the stream's namespace
-// and JSON decoding unless overridden by opts. It is recorded for [Readme], which
-// is not safe for concurrent use, also across streams.
+// and JSON decoding unless overridden by opts. It is recorded for [Readme].
 func (s *Stream) Subscriber(subject string, opts ...SubscriberOption) *Subscriber {
 	sub := &Subscriber{
 		stream:    s,
@@ -284,6 +286,10 @@ func (s *Stream) Subscriber(subject string, opts ...SubscriberOption) *Subscribe
 			Namespace: s.namespace,
 			Subject:   subject,
 		}
+
+		registryMu.Lock()
+		defer registryMu.Unlock()
+
 		if !slices.ContainsFunc(subscribers, func(p subscriber) bool {
 			return p.Stream == value.Stream && p.Namespace == value.Namespace && p.Subject == value.Subject
 		}) {

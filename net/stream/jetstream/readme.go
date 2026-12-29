@@ -1,6 +1,8 @@
 package jetstream
 
 import (
+	"sync"
+
 	"github.com/foomo/keel/markdown" //nolint:staticcheck // deprecated together with the readme
 )
 
@@ -22,17 +24,22 @@ type (
 )
 
 // publishers and subscribers hold the process wide, deduplicated registry
-// read by [Readme]. Access is not synchronized.
+// read by [Readme]. registryMu guards both.
 var (
+	registryMu  sync.RWMutex
 	publishers  []publisher
 	subscribers []subscriber
 )
 
 // Readme returns a markdown table of all publishers and subscribers created
-// in this process, or an empty string if there are none.
+// in this process, or an empty string if there are none. It is safe for concurrent
+// use.
 //
 // Deprecated: Readme support will be removed in a future release.
 func Readme() string {
+	registryMu.RLock()
+	defer registryMu.RUnlock()
+
 	if len(publishers) == 0 && len(subscribers) == 0 {
 		return ""
 	}
