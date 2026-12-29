@@ -2,6 +2,7 @@ package jetstream_test
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/foomo/keel/net/stream/jetstream"
@@ -39,4 +40,24 @@ func TestPublisher_header(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, uint64(2), msg.Sequence)
 	assert.Equal(t, nats.Header{"App": []string{"test"}}, msg.Header)
+}
+
+// TestStream_concurrent asserts publishers and subscribers can be created
+// concurrently, also while they are listed.
+func TestStream_concurrent(t *testing.T) {
+	t.Parallel()
+
+	var wg sync.WaitGroup
+
+	for i := range 10 {
+		wg.Go(func() {
+			stream := new(jetstream.Stream)
+			stream.Publisher(fmt.Sprintf("publisher-%d", i))
+			stream.Subscriber(fmt.Sprintf("subscriber-%d", i))
+
+			assert.Contains(t, jetstream.Readme(), fmt.Sprintf("subscriber-%d", i))
+		})
+	}
+
+	wg.Wait()
 }
