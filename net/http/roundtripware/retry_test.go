@@ -155,6 +155,63 @@ func TestRetry_contextDone(t *testing.T) {
 	}
 }
 
+// TestRetry_statusCode asserts only responses that may succeed later are retried
+// by default. All others are returned without an error.
+func TestRetry_statusCode(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		code  int
+		retry bool
+	}{
+		{code: http.StatusOK},
+		{code: http.StatusCreated},
+		{code: http.StatusNoContent},
+		{code: http.StatusFound},
+		{code: http.StatusNotModified},
+		{code: http.StatusBadRequest},
+		{code: http.StatusNotFound},
+		{code: http.StatusRequestTimeout, retry: true},
+		{code: http.StatusTooManyRequests, retry: true},
+		{code: http.StatusInternalServerError, retry: true},
+		{code: http.StatusServiceUnavailable, retry: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(http.StatusText(tt.code), func(t *testing.T) {
+			t.Parallel()
+
+			var requests int
+
+			handler := roundtripware.Retry(
+				roundtripware.RetryWithAttempts(2),
+				roundtripware.RetryWithDelay(time.Millisecond),
+			)(zaptest.NewLogger(t), func(*http.Request) (*http.Response, error) {
+				requests++
+				return &http.Response{StatusCode: tt.code, Body: http.NoBody}, nil
+			})
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://localhost", nil)
+			require.NoError(t, err)
+
+			resp, err := handler(req)
+			require.NotNil(t, resp)
+
+			defer resp.Body.Close()
+
+			assert.Equal(t, tt.code, resp.StatusCode)
+
+			if tt.retry {
+				require.Error(t, err)
+				assert.Equal(t, 2, requests)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, 1, requests)
+			}
+		})
+	}
+}
+
 // TestRetry_requestBody asserts every attempt sends the whole body, and that a
 // body that cannot be replayed is only sent once.
 func TestRetry_requestBody(t *testing.T) {

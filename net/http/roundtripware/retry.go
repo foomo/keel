@@ -34,16 +34,20 @@ type (
 	RetryOption func(*RetryOptions)
 )
 
-// GetDefaultRetryOptions returns the default options, which retry every
-// response whose status is not 200 OK using the retry-go defaults.
+// GetDefaultRetryOptions returns the default options, which retry responses with
+// status 408, 429 or 5xx using the retry-go defaults. All other responses are
+// returned without an error, so check their status.
 func GetDefaultRetryOptions() RetryOptions {
 	return RetryOptions{
 		Handler: func(resp *http.Response) error {
-			if resp.StatusCode != http.StatusOK {
+			switch {
+			case resp.StatusCode == http.StatusRequestTimeout,
+				resp.StatusCode == http.StatusTooManyRequests,
+				resp.StatusCode >= http.StatusInternalServerError:
 				return errors.New("status code not ok")
+			default:
+				return nil
 			}
-
-			return nil
 		},
 	}
 }
