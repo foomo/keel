@@ -3,3 +3,8 @@
 id = "GO-2026-5932"
 effectiveUntil = 2027-06-30
 reason = "openpgp is linked through github.com/spf13/viper/remote, but only runs with a secret keyring, which keel never sets."
+
+[[IgnoredVulns]]
+id = "GHSA-fjhj-hvgg-j937"
+effectiveUntil = 2027-03-31
+reason = "False positive: only otlptrace before 1.3.0 is affected, but the advisory lists no fixed version for it. The exporters keel uses are fixed in 1.48.0."
