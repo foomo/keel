@@ -54,7 +54,8 @@ func DomainProviderWithMappings(v map[string]string) DomainProviderOption {
 // NewDomainProvider returns a [DomainProvider] that derives the domain from the
 // request using [keelhttp.GetRequestDomain]. If allowed domains are
 // configured, the domain is first replaced by its mapping, if any, and
-// [ErrDomainNotAllowed] is returned unless it matches one of them.
+// [ErrDomainNotAllowed] is returned unless it matches one of them. Letter case is
+// ignored and the returned domain is in lower case.
 func NewDomainProvider(opts ...DomainProviderOption) DomainProvider {
 	options := GetDefaultDomainProviderOptions()
 
@@ -64,21 +65,30 @@ func NewDomainProvider(opts ...DomainProviderOption) DomainProvider {
 		}
 	}
 
-	return func(r *http.Request) (string, error) {
-		domain := keelhttp.GetRequestDomain(r)
+	// host names are case-insensitive
+	domains := make([]string, len(options.Domains))
+	for i, value := range options.Domains {
+		domains[i] = strings.ToLower(value)
+	}
 
-		if len(options.Domains) == 0 {
+	mappings := make(map[string]string, len(options.Mappings))
+	for key, value := range options.Mappings {
+		mappings[strings.ToLower(key)] = strings.ToLower(value)
+	}
+
+	return func(r *http.Request) (string, error) {
+		domain := strings.ToLower(keelhttp.GetRequestDomain(r))
+
+		if len(domains) == 0 {
 			return domain, nil
 		}
 
-		if options.Mappings != nil {
-			if value, ok := options.Mappings[domain]; ok {
-				domain = value
-			}
+		if value, ok := mappings[domain]; ok {
+			domain = value
 		}
 
-		if len(options.Domains) > 0 {
-			for _, value := range options.Domains {
+		if len(domains) > 0 {
+			for _, value := range domains {
 				// foo.com = foo.com
 				// foo.com = *.foo.com
 				// example.foo.com = *.foo.com
