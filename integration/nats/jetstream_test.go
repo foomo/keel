@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	testingx "github.com/foomo/go/testing"
 	keelnats "github.com/foomo/keel/integration/nats"
 	"github.com/foomo/opentelemetry-go/semconv/natsconv"
 	"github.com/nats-io/nats-server/v2/server"
@@ -19,13 +18,13 @@ import (
 func TestNewJetStream(t *testing.T) {
 	t.Parallel()
 
-	srv := startServer(t, testingx.FreePort(t), func(o *server.Options) {
+	srv := startServer(t, func(o *server.Options) {
 		o.JetStream = true
 		o.StoreDir = t.TempDir()
 	})
 	rt, logs, count := observe(t)
 
-	conn, err := keelnats.Connect(rt, srv.ClientURL())
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL())
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 

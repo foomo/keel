@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/foomo/go/options"
-	testingx "github.com/foomo/go/testing"
 	keelnats "github.com/foomo/keel/integration/nats"
 	"github.com/foomo/keel/integration/nats/service"
 	"github.com/foomo/opentelemetry-go/semconv/natsconv"
@@ -49,12 +48,13 @@ func (r *testRuntime) AddFinalClosers(cs ...any) {
 	r.finalClosers = append(r.finalClosers, cs...)
 }
 
-// startServer starts an embedded server, which is closed after the test.
-func startServer(t *testing.T, port int, opts ...options.Option[*server.Options]) *service.EmbeddedServer {
+// startServer starts an embedded server on a free port, which is closed after the
+// test. The server chooses the port itself, so no other process can take it before.
+func startServer(t *testing.T, opts ...options.Option[*server.Options]) *service.EmbeddedServer {
 	t.Helper()
 
 	srv, err := service.NewEmbeddedServer(
-		service.EmbeddedServerWithPort(port),
+		service.EmbeddedServerWithPort(server.RANDOM_PORT),
 		service.EmbeddedServerWithHost("localhost"),
 		service.EmbeddedServerWithNatsOptions(opts...),
 	)
@@ -108,15 +108,7 @@ func observe(t *testing.T) (*testRuntime, *observer.ObservedLogs, func(name stri
 func TestConnect_disconnectServerAttrs(t *testing.T) {
 	t.Parallel()
 
-	srv, err := service.NewEmbeddedServer(
-		service.EmbeddedServerWithPort(testingx.FreePort(t)),
-		service.EmbeddedServerWithHost("localhost"),
-	)
-	require.NoError(t, err)
-
-	go func() { _ = srv.Start(t.Context()) }()
-
-	require.True(t, srv.Server().ReadyForConnections(5*time.Second))
+	srv := startServer(t)
 
 	reader := sdkmetric.NewManualReader()
 	core, logs := observer.New(zap.DebugLevel)
@@ -126,7 +118,7 @@ func TestConnect_disconnectServerAttrs(t *testing.T) {
 		meter: sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"),
 	}
 
-	conn, err := keelnats.Connect(rt, srv.ClientURL())
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL())
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 
@@ -160,17 +152,7 @@ func TestConnect_disconnectServerAttrs(t *testing.T) {
 func TestConnect_drainOnClose(t *testing.T) {
 	t.Parallel()
 
-	srv, err := service.NewEmbeddedServer(
-		service.EmbeddedServerWithPort(testingx.FreePort(t)),
-		service.EmbeddedServerWithHost("localhost"),
-	)
-	require.NoError(t, err)
-
-	go func() { _ = srv.Start(t.Context()) }()
-
-	t.Cleanup(func() { _ = srv.Close(context.WithoutCancel(t.Context())) })
-
-	require.True(t, srv.Server().ReadyForConnections(5*time.Second))
+	srv := startServer(t)
 
 	rt := &testRuntime{
 		ctx:   t.Context(),
@@ -178,7 +160,7 @@ func TestConnect_drainOnClose(t *testing.T) {
 		meter: noopmetric.NewMeterProvider().Meter("test"),
 	}
 
-	conn, err := keelnats.Connect(rt, srv.ClientURL())
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL())
 	require.NoError(t, err)
 	require.Empty(t, rt.closers)
 	require.Len(t, rt.finalClosers, 1)
@@ -200,7 +182,7 @@ func TestConnect_drainOnClose(t *testing.T) {
 	// the requester uses another connection, so the server must know the subscription
 	require.NoError(t, conn.Flush())
 
-	requester, err := nats.Connect(srv.ClientURL())
+	requester, err := nats.Connect(srv.Server().ClientURL())
 	require.NoError(t, err)
 	t.Cleanup(requester.Close)
 
@@ -239,10 +221,10 @@ func TestConnect_drainOnClose(t *testing.T) {
 func TestConnect_reconnect(t *testing.T) {
 	t.Parallel()
 
-	srv := startServer(t, testingx.FreePort(t))
+	srv := startServer(t)
 	rt, logs, count := observe(t)
 
-	conn, err := keelnats.Connect(rt, srv.ClientURL(), nats.MaxReconnects(0))
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL(), nats.MaxReconnects(0))
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 
@@ -262,14 +244,14 @@ func TestConnect_reconnect(t *testing.T) {
 func TestConnect_asyncErrors(t *testing.T) {
 	t.Parallel()
 
-	srv := startServer(t, testingx.FreePort(t), func(o *server.Options) {
+	srv := startServer(t, func(o *server.Options) {
 		o.Users = []*server.User{{Username: "test", Password: "test", Permissions: &server.Permissions{
 			Subscribe: &server.SubjectPermission{Deny: []string{"denied"}},
 		}}}
 	})
 	rt, logs, count := observe(t)
 
-	conn, err := keelnats.Connect(rt, srv.ClientURL(), nats.UserInfo("test", "test"))
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL(), nats.UserInfo("test", "test"))
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 
@@ -320,10 +302,10 @@ func TestConnect_asyncErrors(t *testing.T) {
 func TestConnect_closeTimeout(t *testing.T) {
 	t.Parallel()
 
-	srv := startServer(t, testingx.FreePort(t))
+	srv := startServer(t)
 	rt, _, _ := observe(t)
 
-	conn, err := keelnats.Connect(rt, srv.ClientURL())
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL())
 	require.NoError(t, err)
 
 	closer, ok := rt.finalClosers[0].(interface {

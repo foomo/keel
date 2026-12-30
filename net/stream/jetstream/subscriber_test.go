@@ -42,7 +42,7 @@ func TestSubscriber(t *testing.T) {
 		}
 	}
 
-	// quiet asserts no further message arrives, also none that is redelivered
+	// quiet asserts no further message arrives
 	quiet := func(t *testing.T, messages <-chan string) {
 		t.Helper()
 
@@ -55,8 +55,7 @@ func TestSubscriber(t *testing.T) {
 
 	t.Run("subscribe", func(t *testing.T) {
 		pub := stream.Publisher("subscribe")
-		// a message that is not acknowledged would be delivered again after 100ms
-		sub := stream.Subscriber("subscribe", jetstream.SubscriberWithSubOpts(nats.AckWait(100*time.Millisecond)))
+		sub := stream.Subscriber("subscribe", jetstream.SubscriberWithSubOpts(nats.AckWait(time.Minute)))
 
 		assert.Equal(t, "ns.subscribe", pub.Subject())
 		assert.Equal(t, "ns.subscribe", sub.Subject())
@@ -77,7 +76,7 @@ func TestSubscriber(t *testing.T) {
 
 		info, err := subscription.ConsumerInfo()
 		require.NoError(t, err)
-		assert.Equal(t, 100*time.Millisecond, info.Config.AckWait)
+		assert.Equal(t, time.Minute, info.Config.AckWait)
 
 		_, err = pub.PublishMsg("sync")
 		require.NoError(t, err)
@@ -95,7 +94,12 @@ func TestSubscriber(t *testing.T) {
 			t.Error("message is not acknowledged")
 		}
 
-		quiet(t, messages)
+		// both messages are acknowledged despite the error, so none is delivered again
+		require.Eventually(t, func() bool {
+			info, err := subscription.ConsumerInfo()
+			return err == nil && info.AckFloor.Consumer == 2 && info.NumAckPending == 0
+		}, 5*time.Second, 10*time.Millisecond)
+		assert.Empty(t, messages)
 	})
 
 	t.Run("queue subscribe", func(t *testing.T) {
