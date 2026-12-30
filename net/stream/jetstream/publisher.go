@@ -2,6 +2,7 @@ package jetstream
 
 import (
 	"maps"
+	"slices"
 
 	"github.com/nats-io/nats.go"
 )
@@ -56,7 +57,7 @@ func (s *Publisher) NewMsg(v any) (*nats.Msg, error) {
 
 // PubOpts returns the publisher's default publish options followed by opts.
 func (s *Publisher) PubOpts(opts ...nats.PubOpt) []nats.PubOpt {
-	return append(s.pubOpts, opts...)
+	return slices.Concat(s.pubOpts, opts)
 }
 
 // PublishMsg marshals data and publishes it synchronously, waiting for the

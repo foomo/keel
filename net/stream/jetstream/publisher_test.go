@@ -42,6 +42,30 @@ func TestPublisher_header(t *testing.T) {
 	assert.Equal(t, nats.Header{"App": []string{"test"}}, msg.Header)
 }
 
+// TestOptions_notShared asserts the options of one call are not overwritten by the
+// next one. A message published concurrently would get the wrong message ID and be
+// dropped as a duplicate.
+func TestOptions_notShared(t *testing.T) {
+	t.Parallel()
+
+	stream := new(jetstream.Stream)
+
+	// several options leave spare capacity in the slice of the defaults
+	pubOpt := jetstream.PublisherWithPubOpts(nats.AckWait(1))
+	pub := stream.Publisher("options", pubOpt, pubOpt, pubOpt)
+
+	pubOpts := pub.PubOpts(nats.AckWait(2))
+	pub.PubOpts(nats.AckWait(3))
+	assert.Equal(t, []nats.PubOpt{nats.AckWait(1), nats.AckWait(1), nats.AckWait(1), nats.AckWait(2)}, pubOpts)
+
+	subOpt := jetstream.SubscriberWithSubOpts(nats.AckWait(1))
+	sub := stream.Subscriber("options", subOpt, subOpt, subOpt)
+
+	subOpts := sub.SubOpts(nats.AckWait(2))
+	sub.SubOpts(nats.AckWait(3))
+	assert.Equal(t, []nats.SubOpt{nats.AckWait(1), nats.AckWait(1), nats.AckWait(1), nats.AckWait(2)}, subOpts)
+}
+
 // TestStream_concurrent asserts publishers and subscribers can be created
 // concurrently, also while they are listed.
 func TestStream_concurrent(t *testing.T) {
