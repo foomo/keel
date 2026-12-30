@@ -2,12 +2,16 @@ package nats_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
-	testingx "github.com/foomo/go/testing"
+	"github.com/foomo/go/options"
 	keelnats "github.com/foomo/keel/integration/nats"
 	"github.com/foomo/keel/integration/nats/service"
+	"github.com/foomo/opentelemetry-go/semconv/natsconv"
+	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
@@ -44,20 +48,31 @@ func (r *testRuntime) AddFinalClosers(cs ...any) {
 	r.finalClosers = append(r.finalClosers, cs...)
 }
 
-// TestConnect_disconnectServerAttrs asserts that the disconnect metric and log
-// carry the server address although the connection is no longer connected.
-func TestConnect_disconnectServerAttrs(t *testing.T) {
-	t.Parallel()
+// startServer starts an embedded server on a free port, which is closed after the
+// test. The server chooses the port itself, so no other process can take it before.
+func startServer(t *testing.T, opts ...options.Option[*server.Options]) *service.EmbeddedServer {
+	t.Helper()
 
 	srv, err := service.NewEmbeddedServer(
-		service.EmbeddedServerWithPort(testingx.FreePort(t)),
+		service.EmbeddedServerWithPort(server.RANDOM_PORT),
 		service.EmbeddedServerWithHost("localhost"),
+		service.EmbeddedServerWithNatsOptions(opts...),
 	)
 	require.NoError(t, err)
 
 	go func() { _ = srv.Start(t.Context()) }()
 
+	t.Cleanup(func() { _ = srv.Close(context.WithoutCancel(t.Context())) })
+
 	require.True(t, srv.Server().ReadyForConnections(5*time.Second))
+
+	return srv
+}
+
+// observe returns a runtime together with its logs and a function that sums the
+// data points of a counter by the value of an attribute.
+func observe(t *testing.T) (*testRuntime, *observer.ObservedLogs, func(name string, key attribute.Key) map[string]int64) {
+	t.Helper()
 
 	reader := sdkmetric.NewManualReader()
 	core, logs := observer.New(zap.DebugLevel)
@@ -67,7 +82,43 @@ func TestConnect_disconnectServerAttrs(t *testing.T) {
 		meter: sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"),
 	}
 
-	conn, err := keelnats.Connect(rt, srv.ClientURL())
+	return rt, logs, func(name string, key attribute.Key) map[string]int64 {
+		var rm metricdata.ResourceMetrics
+		require.NoError(t, reader.Collect(context.WithoutCancel(t.Context()), &rm))
+
+		counts := map[string]int64{}
+
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				if sum, ok := m.Data.(metricdata.Sum[int64]); ok && m.Name == name {
+					for _, dp := range sum.DataPoints {
+						v, _ := dp.Attributes.Value(key)
+						counts[v.AsString()] += dp.Value
+					}
+				}
+			}
+		}
+
+		return counts
+	}
+}
+
+// TestConnect_disconnectServerAttrs asserts that the disconnect metric and log
+// carry the server address although the connection is no longer connected.
+func TestConnect_disconnectServerAttrs(t *testing.T) {
+	t.Parallel()
+
+	srv := startServer(t)
+
+	reader := sdkmetric.NewManualReader()
+	core, logs := observer.New(zap.DebugLevel)
+	rt := &testRuntime{
+		ctx:   t.Context(),
+		l:     zap.New(core),
+		meter: sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"),
+	}
+
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL())
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 
@@ -101,17 +152,7 @@ func TestConnect_disconnectServerAttrs(t *testing.T) {
 func TestConnect_drainOnClose(t *testing.T) {
 	t.Parallel()
 
-	srv, err := service.NewEmbeddedServer(
-		service.EmbeddedServerWithPort(testingx.FreePort(t)),
-		service.EmbeddedServerWithHost("localhost"),
-	)
-	require.NoError(t, err)
-
-	go func() { _ = srv.Start(t.Context()) }()
-
-	t.Cleanup(func() { _ = srv.Close(context.WithoutCancel(t.Context())) })
-
-	require.True(t, srv.Server().ReadyForConnections(5*time.Second))
+	srv := startServer(t)
 
 	rt := &testRuntime{
 		ctx:   t.Context(),
@@ -119,7 +160,7 @@ func TestConnect_drainOnClose(t *testing.T) {
 		meter: noopmetric.NewMeterProvider().Meter("test"),
 	}
 
-	conn, err := keelnats.Connect(rt, srv.ClientURL())
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL())
 	require.NoError(t, err)
 	require.Empty(t, rt.closers)
 	require.Len(t, rt.finalClosers, 1)
@@ -141,7 +182,7 @@ func TestConnect_drainOnClose(t *testing.T) {
 	// the requester uses another connection, so the server must know the subscription
 	require.NoError(t, conn.Flush())
 
-	requester, err := nats.Connect(srv.ClientURL())
+	requester, err := nats.Connect(srv.Server().ClientURL())
 	require.NoError(t, err)
 	t.Cleanup(requester.Close)
 
@@ -173,4 +214,127 @@ func TestConnect_drainOnClose(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("reply was not delivered")
 	}
+}
+
+// TestConnect_reconnect asserts the connection is restored after the server drops
+// it, also with a user option that disables reconnecting.
+func TestConnect_reconnect(t *testing.T) {
+	t.Parallel()
+
+	srv := startServer(t)
+	rt, logs, count := observe(t)
+
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL(), nats.MaxReconnects(0))
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+
+	// a restart of the server could lose the port to another process
+	id, err := conn.GetClientID()
+	require.NoError(t, err)
+	require.NoError(t, srv.Server().DisconnectClientByID(id))
+	require.Eventually(t, func() bool {
+		return logs.FilterMessage("reconnected").Len() > 0
+	}, 10*time.Second, 10*time.Millisecond)
+
+	assert.True(t, conn.IsConnected())
+	assert.Equal(t, map[string]int64{"localhost": 1}, count("nats.client.reconnects", semconv.ServerAddressKey))
+}
+
+// TestConnect_asyncErrors asserts async errors are logged and counted by kind.
+func TestConnect_asyncErrors(t *testing.T) {
+	t.Parallel()
+
+	srv := startServer(t, func(o *server.Options) {
+		o.Users = []*server.User{{Username: "test", Password: "test", Permissions: &server.Permissions{
+			Subscribe: &server.SubjectPermission{Deny: []string{"denied"}},
+		}}}
+	})
+	rt, logs, count := observe(t)
+
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL(), nats.UserInfo("test", "test"))
+	require.NoError(t, err)
+	t.Cleanup(conn.Close)
+
+	// reported by the server
+	_, err = conn.SubscribeSync("denied")
+	require.NoError(t, err)
+
+	// reported by the client: nobody reads the messages
+	slow, err := conn.SubscribeSync("slow")
+	require.NoError(t, err)
+	require.NoError(t, slow.SetPendingLimits(1, -1))
+
+	for range 3 {
+		require.NoError(t, conn.Publish("slow", nil))
+	}
+
+	require.NoError(t, conn.Flush())
+	require.Eventually(t, func() bool {
+		return logs.FilterMessage("async error").Len() == 2
+	}, 5*time.Second, 10*time.Millisecond)
+
+	// these need an expired or revoked user, so call the handler directly
+	for _, err := range []error{nats.ErrAuthExpired, nats.ErrAuthRevoked, errors.New("unknown")} {
+		conn.Opts.AsyncErrorCB(conn, nil, fmt.Errorf("wrapped: %w", err))
+	}
+
+	expected := map[string]int64{
+		string(natsconv.AsyncErrorKindPermissionViolation): 1,
+		string(natsconv.AsyncErrorKindSlowConsumer):        1,
+		string(natsconv.AsyncErrorKindAuthExpired):         1,
+		string(natsconv.AsyncErrorKindAuthRevoked):         1,
+		string(natsconv.AsyncErrorKindOther):               1,
+	}
+	assert.Equal(t, expected, count("nats.client.async_errors", "nats.client.error.kind"))
+
+	logged := map[string]int64{}
+
+	for _, entry := range logs.FilterMessage("async error").All() {
+		kind, _ := entry.ContextMap()["error_type"].(string)
+		logged[kind]++
+	}
+
+	assert.Equal(t, expected, logged)
+}
+
+// TestConnect_closeTimeout asserts the closer gives up draining when the shutdown
+// context is done, and closes the connection nevertheless.
+func TestConnect_closeTimeout(t *testing.T) {
+	t.Parallel()
+
+	srv := startServer(t)
+	rt, _, _ := observe(t)
+
+	conn, err := keelnats.Connect(rt, srv.Server().ClientURL())
+	require.NoError(t, err)
+
+	closer, ok := rt.finalClosers[0].(interface {
+		Close(ctx context.Context) error
+	})
+	require.True(t, ok)
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	defer close(release)
+
+	_, err = conn.Subscribe("blocked", func(*nats.Msg) {
+		close(entered)
+		<-release
+	})
+	require.NoError(t, err)
+	require.NoError(t, conn.Publish("blocked", nil))
+
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("message was not handled")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	require.ErrorIs(t, closer.Close(ctx), context.DeadlineExceeded)
+	assert.True(t, conn.IsClosed())
+
+	// closing again is no failure
+	require.NoError(t, closer.Close(t.Context()))
 }
