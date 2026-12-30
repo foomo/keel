@@ -3,7 +3,6 @@ package middleware_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	keelhttp "github.com/foomo/keel/net/http"
@@ -51,6 +50,11 @@ func TestBasicAuth(t *testing.T) {
 			wantRealm:  "admin",
 		},
 		{
+			name:       "custom realm escaped",
+			middleware: middleware.BasicAuth("alice", hash("secret"), middleware.BasicAuthWithRealm(`My "App", a\b`)),
+			wantRealm:  `My \"App\", a\\b`,
+		},
+		{
 			name:       "custom realm invalid",
 			middleware: middleware.BasicAuth("alice", hash("secret"), middleware.BasicAuthWithRealm("admin")),
 			header:     true,
@@ -83,8 +87,7 @@ func TestBasicAuth(t *testing.T) {
 
 			assert.Nil(t, seen)
 			assert.Equal(t, http.StatusUnauthorized, rec.Code)
-			// accept the realm with and without quotes
-			assert.Equal(t, "Basic realm="+tt.wantRealm, strings.ReplaceAll(challenge, "\"", ""))
+			assert.Equal(t, `Basic realm="`+tt.wantRealm+`"`, challenge)
 		})
 	}
 }
