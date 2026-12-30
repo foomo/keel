@@ -1,66 +1,134 @@
-[![CodeQL](https://github.com/foomo/keel/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/foomo/keel/actions/workflows/github-code-scanning/codeql)
-[![Coverage](https://img.shields.io/codecov/c/github/foomo/keel?style=flat-square&logo=github)](https://app.codecov.io/gh/foomo/keel)
-[![GoDoc](https://godoc.org/github.com/foomo/keel?status.svg)](https://godoc.org/github.com/foomo/keel)
-[![GitHub Stars](https://img.shields.io/github/stars/foomo/keel.svg?style=flat-square&logo=github)](https://github.com/foomo/keel)
-
 <p align="center">
-  <img alt="keel" src="docs/public/keel.png" width="400" height="400"/>
+  <img alt="keel" src="docs/public/keel.png" width="240" height="240"/>
 </p>
 
-# keel
+<h1 align="center">keel</h1>
 
-> Opinionated way to run services on Kubernetes
+<p align="center">Opinionated way to run Go services on Kubernetes</p>
 
-## Stack
+<p align="center">
+  <a href="https://github.com/foomo/keel/releases"><img alt="Release" src="https://img.shields.io/github/v/release/foomo/keel?style=flat-square"></a>
+  <a href="https://github.com/foomo/keel/actions/workflows/test.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/foomo/keel/test.yml?branch=main&style=flat-square&label=tests"></a>
+  <a href="https://app.codecov.io/gh/foomo/keel"><img alt="Coverage" src="https://img.shields.io/codecov/c/github/foomo/keel?style=flat-square"></a>
+  <a href="https://pkg.go.dev/github.com/foomo/keel"><img alt="Go Reference" src="https://img.shields.io/badge/go-reference-007d9c?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/foomo/keel?style=flat-square"></a>
+</p>
 
-- Zap
-- Nats
-- Viper
-- GoTSRPC
-- Temporal
-- OpenTelemetry
+keel handles what every service in a cluster needs, so that `main.go` only wires up your code:
 
-## Examples
+- **Graceful shutdown:** readiness fails first, then services and connections close in order within a shared time budget.
+- **Health probes:** startup, readiness and liveness endpoints for the kubelet.
+- **Observability:** OpenTelemetry traces, metrics and logs, configured by environment variables, plus structured logging with zap.
+- **Configuration:** typed getters on top of viper, with environment variables and remote sources.
+- **HTTP:** middlewares for servers and round trippers for clients, such as authentication, CORS, retries and circuit breaking.
+- **Jobs and CLI:** one image as main container, init container, sidecar or Helm hook.
 
-Examples for single functions, such as middlewares, are part of the [package documentation](https://pkg.go.dev/github.com/foomo/keel). Complete programs are in the [examples](examples) folder.
+## Install
+
+```bash
+go get github.com/foomo/keel
+```
+
+## Quick start
 
 ```go
 package main
 
 import (
-  "net/http"
+	"net/http"
 
-  "github.com/foomo/keel"
-  "github.com/foomo/keel/service"
+	"github.com/foomo/keel"
+	"github.com/foomo/keel/net/http/middleware"
+	"github.com/foomo/keel/service"
 )
 
 func main() {
-  svr := keel.NewServer(
-    keel.WithHTTPZapService(true),
-    keel.WithHTTPViperService(true),
-    keel.WithHTTPPrometheusService(true),
-  )
+	svr := keel.NewServer(
+		keel.WithTelemetry(),              // configured by OTEL_* variables
+		keel.WithHTTPHealthzService(true), // :9400/healthz
+	)
 
-  l := svr.Logger()
+	l := svr.Logger()
 
-  svs := newService()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("OK"))
+	})
 
-  svr.AddService(
-    service.NewHTTP(l, "demo", "localhost:8080", svs),
-  )
+	svr.AddService(
+		service.NewHTTP(l, "api", ":8080", mux,
+			middleware.Telemetry(),
+			middleware.Logger(),
+			middleware.Recover(),
+		),
+	)
 
-  svr.Run()
-}
-
-func newService() *http.ServeMux {
-  s := http.NewServeMux()
-  s.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-    w.WriteHeader(http.StatusOK)
-    _, _ = w.Write([]byte("OK"))
-  })
-  return s
+	svr.Run() // blocks until SIGINT or SIGTERM, then shuts down gracefully
 }
 ```
+
+```bash
+curl localhost:8080                   # OK
+curl localhost:9400/healthz/readiness
+```
+
+## Jobs
+
+A `Job` runs steps to completion instead of waiting for a signal, for example in a Kubernetes `Job` or init container:
+
+```go
+job := keel.NewJob(keel.JobWithName("migrate"))
+job.AddStep("migrate", func(ctx context.Context, l *zap.Logger) error {
+	return migrate(ctx)
+})
+job.Run()
+```
+
+To ship servers and jobs in one binary, see the [cli example](examples/cli).
+
+## Built-in services
+
+Enable a service with its option, or override that default with its config key. For example, `SERVICE_PPROF_ENABLED=true` enables pprof if the option is present.
+
+| Option | Config key | Default address |
+|---|---|---|
+| `WithHTTPHealthzService` | `service.healthz.enabled` | `:9400/healthz` |
+| `WithHTTPPrometheusService` | `service.prometheus.enabled` | `:9200/metrics` |
+| `WithHTTPZapService` | `service.zap.enabled` | `localhost:9100/log` |
+| `WithHTTPViperService` | `service.viper.enabled` | `localhost:9300/config` |
+| `WithHTTPPProfService` | `service.pprof.enabled` | `localhost:6060/debug/pprof` |
+
+## Environment variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `LOG_LEVEL` | `info` | Minimum log level |
+| `LOG_FORMAT` | `json` | `json` or `console` |
+| `KEEL_GRACEFUL_PERIOD` | `30` | Shutdown budget in seconds; match it with `terminationGracePeriodSeconds` |
+| `OTEL_SERVICE_NAME` | | Service name in telemetry |
+| `OTEL_TRACES_EXPORTER` | `none` | `none`, `console` or `otlp` |
+| `OTEL_METRICS_EXPORTER` | `none` | `none`, `console`, `otlp` or `prometheus` |
+| `OTEL_LOGS_EXPORTER` | `none` | `none`, `console` or `otlp` |
+
+The exporter variables require `WithTelemetry`. The [telemetry package](https://pkg.go.dev/github.com/foomo/keel/telemetry) documents all `OTEL_*` variables.
+
+## Integrations
+
+Client libraries live in their own modules, so you only pull in what you use:
+
+| Module | Provides |
+|---|---|
+| [`github.com/foomo/keel/integration/gotsrpc`](https://pkg.go.dev/github.com/foomo/keel/integration/gotsrpc) | GoTSRPC clients and proxies as services |
+| [`github.com/foomo/keel/integration/nats`](https://pkg.go.dev/github.com/foomo/keel/integration/nats) | NATS and JetStream connections, drained on shutdown |
+| [`github.com/foomo/keel/integration/temporal`](https://pkg.go.dev/github.com/foomo/keel/integration/temporal) | Temporal clients and workers |
+| [`github.com/foomo/keel/net/stream`](https://pkg.go.dev/github.com/foomo/keel/net/stream) | Typed JetStream publishers and subscribers |
+| [`github.com/foomo/keel/persistence/mongo`](https://pkg.go.dev/github.com/foomo/keel/persistence/mongo) | MongoDB persistor, optimistic locking and distributed locks |
+| [`github.com/foomo/keel/persistence/postgres`](https://pkg.go.dev/github.com/foomo/keel/persistence/postgres) | PostgreSQL persistor |
+
+## Documentation
+
+- [Package documentation](https://pkg.go.dev/github.com/foomo/keel), including examples for single functions such as middlewares
+- [Example programs](examples): [cli](examples/cli), [graceful](examples/graceful), [healthz](examples/healthz), [persistence](examples/persistence), [remoteconfig](examples/remoteconfig), [services](examples/services), [stream](examples/stream), [telemetry](examples/telemetry)
 
 ## How to Contribute
 
