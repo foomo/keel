@@ -1,6 +1,8 @@
 package middleware_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -8,8 +10,31 @@ import (
 	keelassert "github.com/foomo/keel/keeltest/assert"
 	keelhttp "github.com/foomo/keel/net/http"
 	"github.com/foomo/keel/net/http/middleware"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
 )
+
+func ExampleCORS() {
+	handler := middleware.CORS(
+		middleware.CORSWithAllowOrigins("https://example.com", "https://*.example.org"),
+		middleware.CORSWithAllowMethods(http.MethodGet, http.MethodPost),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	for _, origin := range []string{"https://example.com", "https://www.example.org", "https://example.net"} {
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+		r.Header.Set(keelhttp.HeaderOrigin, origin)
+
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+
+		fmt.Printf("%q\n", w.Header().Get(keelhttp.HeaderAccessControlAllowOrigin))
+	}
+
+	// Output:
+	// "https://example.com"
+	// "https://www.example.org"
+	// ""
+}
 
 func TestCORS(t *testing.T) {
 	t.Parallel()

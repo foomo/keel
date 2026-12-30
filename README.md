@@ -22,7 +22,7 @@
 
 ## Examples
 
-See the examples folder for usages
+Examples for single functions, such as middlewares, are part of the [package documentation](https://pkg.go.dev/github.com/foomo/keel). Complete programs are in the [examples](examples) folder.
 
 ```go
 package main

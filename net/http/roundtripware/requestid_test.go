@@ -2,18 +2,59 @@ package roundtripware_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
 
 	keelhttp "github.com/foomo/keel/net/http"
 	keelhttpcontext "github.com/foomo/keel/net/http/context"
 	"github.com/foomo/keel/net/http/roundtripware"
 )
+
+func ExampleRequestID() {
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Println(r.Header.Get(keelhttp.HeaderXRequestID))
+		fmt.Println(r.Header.Get(keelhttp.HeaderXSessionID))
+		fmt.Println(r.Header.Get(keelhttp.HeaderXTrackingID))
+	}))
+	defer svr.Close()
+
+	client := &http.Client{
+		Transport: roundtripware.NewRoundTripper(zap.NewNop(), svr.Client().Transport,
+			roundtripware.RequestID(),
+			roundtripware.SessionID(),
+			roundtripware.TrackingID(),
+		),
+	}
+
+	// the server middlewares of the same name store the IDs in the request context
+	ctx := keelhttpcontext.SetRequestID(context.Background(), "my-request-id")
+	ctx = keelhttpcontext.SetSessionID(ctx, "my-session-id")
+	ctx = keelhttpcontext.SetTrackingID(ctx, "my-tracking-id")
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, svr.URL, nil)
+	if err != nil {
+		panic(err)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		panic(err)
+	}
+
+	defer resp.Body.Close()
+
+	// Output:
+	// my-request-id
+	// my-session-id
+	// my-tracking-id
+}
 
 func TestRequestID(t *testing.T) {
 	t.Parallel()

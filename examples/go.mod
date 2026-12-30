@@ -15,7 +15,6 @@ require (
 	github.com/foomo/keel/net/stream v0.0.0-00010101000000-000000000000
 	github.com/foomo/keel/persistence/mongo v0.0.0-00010101000000-000000000000
 	github.com/foomo/keel/persistence/postgres v0.0.0-00010101000000-000000000000
-	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/nats-io/nats.go v1.56.0
 	github.com/pkg/errors v0.9.1
@@ -59,6 +58,7 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/go-viper/mapstructure/v2 v2.6.0 // indirect
 	github.com/gogo/protobuf v1.3.2 // indirect
+	github.com/golang-jwt/jwt/v5 v5.4.0 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/google/s2a-go v0.1.9 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.16 // indirect

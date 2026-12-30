@@ -18,8 +18,52 @@ import (
 	"github.com/foomo/keel/net/http/roundtripware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
 )
+
+func ExampleRetry() {
+	var requests atomic.Int32
+
+	// the server fails twice before it recovers
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if requests.Add(1) <= 2 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer svr.Close()
+
+	client := &http.Client{
+		Transport: roundtripware.NewRoundTripper(zap.NewNop(), svr.Client().Transport,
+			roundtripware.Retry(
+				roundtripware.RetryWithAttempts(5),
+				roundtripware.RetryWithDelay(time.Millisecond),
+				roundtripware.RetryWithMaxDelay(10*time.Millisecond),
+				roundtripware.RetryWithOnRetry(func(_ uint, err error) {
+					fmt.Println("retry:", err)
+				}),
+			),
+		),
+	}
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, svr.URL, nil)
+	if err != nil {
+		panic(err)
+	}
+
+	resp, err := client.Do(req)
+	if err != nil {
+		panic(err)
+	}
+
+	defer resp.Body.Close()
+
+	fmt.Println(resp.StatusCode)
+	// Output:
+	// retry: status code not ok: 503
+	// retry: status code not ok: 503
+	// 200
+}
 
 // trackedBody records whether it was closed.
 type trackedBody struct {

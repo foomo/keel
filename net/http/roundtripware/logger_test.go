@@ -1,7 +1,9 @@
 package roundtripware_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,10 +13,52 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest"
+	"go.uber.org/zap/zaptest/observer"
 
 	keelhttp "github.com/foomo/keel/net/http"
 	"github.com/foomo/keel/net/http/roundtripware"
 )
+
+func ExampleLogger() {
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer svr.Close()
+
+	core, logs := observer.New(zap.InfoLevel)
+
+	client := &http.Client{
+		Transport: roundtripware.NewRoundTripper(zap.New(core), svr.Client().Transport,
+			roundtripware.Logger(
+				roundtripware.LoggerWithMessage("sent request"),
+			),
+		),
+	}
+
+	for _, path := range []string{"/", "/404"} {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, svr.URL+path, nil)
+		if err != nil {
+			panic(err)
+		}
+
+		resp, err := client.Do(req)
+		if err != nil {
+			panic(err)
+		}
+
+		_ = resp.Body.Close()
+	}
+
+	for _, entry := range logs.All() {
+		fmt.Println(entry.Level, entry.Message)
+	}
+
+	// Output:
+	// info sent request
+	// warn sent request
+}
 
 func TestLogger(t *testing.T) {
 	t.Parallel()

@@ -1,16 +1,45 @@
 package middleware_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	keelhttp "github.com/foomo/keel/net/http"
 	"github.com/foomo/keel/net/http/middleware"
+	httputils "github.com/foomo/keel/utils/net/http"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 )
+
+func ExampleBasicAuth() {
+	passwordHash, err := httputils.HashBasicAuthPassword([]byte("secret"))
+	if err != nil {
+		panic(err)
+	}
+
+	handler := middleware.BasicAuth("admin", passwordHash,
+		middleware.BasicAuthWithRealm("demo"),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	for _, password := range []string{"secret", "wrong"} {
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+		r.SetBasicAuth("admin", password)
+
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+
+		fmt.Printf("%d %q\n", w.Code, w.Header().Get("WWW-Authenticate"))
+	}
+
+	// Output:
+	// 200 ""
+	// 401 "Basic realm=\"demo\""
+}
 
 func TestBasicAuth(t *testing.T) {
 	t.Parallel()

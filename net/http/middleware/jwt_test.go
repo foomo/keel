@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,12 +12,127 @@ import (
 
 	"github.com/foomo/keel/jwt"
 	keelhttp "github.com/foomo/keel/net/http"
+	"github.com/foomo/keel/net/http/cookie"
 	"github.com/foomo/keel/net/http/middleware"
+	httputils "github.com/foomo/keel/utils/net/http"
 	gojwt "github.com/golang-jwt/jwt/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 )
+
+func ExampleJWT() {
+	type (
+		contextKey   struct{}
+		customClaims struct {
+			gojwt.RegisteredClaims
+
+			Name string `json:"name"`
+		}
+	)
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+
+	jwtInst := jwt.New(jwt.NewKey("demo", &key.PublicKey, key))
+
+	handler := middleware.JWT(jwtInst, contextKey{},
+		// answer requests without a token with 400
+		middleware.JWTWithMissingTokenHandler(middleware.RequiredJWTMissingTokenHandler),
+		middleware.JWTWithClaimsProvider(func() gojwt.Claims {
+			return &customClaims{}
+		}),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if claims, ok := r.Context().Value(contextKey{}).(*customClaims); ok {
+			fmt.Println("hello", claims.Name)
+		}
+	}))
+
+	token, err := jwtInst.GetSignedToken(customClaims{
+		RegisteredClaims: jwt.NewRegisteredClaims(),
+		Name:             "gopher",
+	})
+	if err != nil {
+		panic(err)
+	}
+
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	r.Header.Set("Authorization", "Bearer "+token)
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	fmt.Println(w.Code)
+
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
+	fmt.Println(w.Code)
+
+	// Output:
+	// hello gopher
+	// 200
+	// 400
+}
+
+func ExampleJWT_cookie() {
+	type contextKey struct{}
+
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+
+	jwtInst := jwt.New(jwt.NewKey("demo", &key.PublicKey, key))
+	jwtCookie := cookie.New("demo")
+
+	handler := middleware.JWT(jwtInst, contextKey{},
+		middleware.JWTWithTokenProvider(middleware.CookieTokenProvider("demo")),
+		// create the cookie if it is missing
+		middleware.JWTWithMissingTokenHandler(func(l *zap.Logger, w http.ResponseWriter, r *http.Request) (gojwt.Claims, bool) {
+			claims := jwt.NewRegisteredClaims()
+			claims.Subject = "guest"
+
+			token, err := jwtInst.GetSignedToken(claims)
+			if err != nil {
+				httputils.InternalServerError(l, w, r, err)
+				return nil, false
+			}
+
+			if _, err := jwtCookie.Set(w, r, token); err != nil {
+				httputils.InternalServerError(l, w, r, err)
+				return nil, false
+			}
+
+			return &claims, true
+		}),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if claims, ok := r.Context().Value(contextKey{}).(*gojwt.RegisteredClaims); ok {
+			fmt.Println("hello", claims.Subject)
+		}
+	}))
+
+	// the first request has no cookie
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
+
+	cookies := w.Result().Cookies()
+	fmt.Println("cookies set:", len(cookies))
+
+	// the second request sends the cookie
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	r.AddCookie(cookies[0])
+
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	fmt.Println("cookies set:", len(w.Result().Cookies()))
+
+	// Output:
+	// hello guest
+	// cookies set: 1
+	// hello guest
+	// cookies set: 0
+}
 
 type claimsKey struct{}
 

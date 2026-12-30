@@ -1,6 +1,8 @@
 package middleware_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -8,7 +10,46 @@ import (
 	keelhttp "github.com/foomo/keel/net/http"
 	"github.com/foomo/keel/net/http/middleware"
 	"github.com/stretchr/testify/assert"
+	"go.uber.org/zap"
 )
+
+func ExampleTokenAuth() {
+	handler := middleware.TokenAuth("some-random-token",
+		middleware.TokenAuthWithTokenProvider(middleware.HeaderTokenProvider(
+			middleware.HeaderTokenProviderWithHeader("X-Authorization"),
+			middleware.HeaderTokenProviderWithPrefix("Custom "),
+		)),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	for _, value := range []string{"Custom some-random-token", "Custom wrong"} {
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+		r.Header.Set("X-Authorization", value)
+
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+
+		fmt.Println(w.Code)
+	}
+
+	// Output:
+	// 200
+	// 401
+}
+
+func ExampleTokenAuth_cookie() {
+	handler := middleware.TokenAuth("some-random-token",
+		middleware.TokenAuthWithTokenProvider(middleware.CookieTokenProvider("keel-token")),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	r.AddCookie(&http.Cookie{Name: "keel-token", Value: "some-random-token"})
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+
+	fmt.Println(w.Code)
+	// Output: 200
+}
 
 func TestTokenAuth(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,8 @@
 package middleware_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,7 +12,27 @@ import (
 	"github.com/foomo/keel/net/http/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 )
+
+func ExampleRequestID() {
+	handler := middleware.RequestID(
+		middleware.RequestIDWithSetResponseHeader(true),
+		middleware.RequestIDWithGenerator(func() string {
+			return "my-custom-request-id"
+		}),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Println("request:", r.Header.Get(keelhttp.HeaderXRequestID))
+	}))
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
+
+	fmt.Println("response:", w.Header().Get(keelhttp.HeaderXRequestID))
+	// Output:
+	// request: my-custom-request-id
+	// response: my-custom-request-id
+}
 
 func TestRequestID(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,7 @@
 package log_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/zap"
 )
+
+func ExampleWithHTTPRequest() {
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://example.com/products", nil)
+	r.Header.Set("X-Request-ID", "my-request-id")
+
+	l := log.WithHTTPRequest(zap.NewExample(), r)
+	l.Info("handled request")
+
+	// Output:
+	// {"level":"info","msg":"handled request","host_name":"example.com","http_request_header_x-request-id":["my-request-id"],"url_scheme":"https","network_protocol_name":"HTTP","network_protocol_version":"1.1","client_address":"192.0.2.1","url_path":"/products","user_agent_name":"","http_request_method":"GET","http_request_size":0}
+}
 
 func ExampleWithError() {
 	l := log.WithError(zap.NewExample(), errors.New("connection refused"))
