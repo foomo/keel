@@ -91,7 +91,8 @@ func TestTrackingID_emptyCookie(t *testing.T) {
 	t.Parallel()
 
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
-	r.Header.Set(keelhttp.HeaderCookie, "a=1; "+middleware.DefaultTrackingIDCookieName+"=; b=2")
+	// Go does not parse the value of b
+	r.Header.Set(keelhttp.HeaderCookie, "a=1; "+middleware.DefaultTrackingIDCookieName+"=; b={\"c\":2}")
 
 	rec := httptest.NewRecorder()
 	seen := serve(middleware.TrackingID(
@@ -102,7 +103,7 @@ func TestTrackingID_emptyCookie(t *testing.T) {
 
 	assert.Equal(t, "generated", middleware.TrackingIDFromContext(seen.Context()))
 	assert.Equal(t, "generated", seen.Header.Get(keelhttp.HeaderXTrackingID))
-	assert.Equal(t, "a=1; b=2; "+middleware.DefaultTrackingIDCookieName+"=generated", seen.Header.Get(keelhttp.HeaderCookie))
+	assert.Equal(t, "a=1; b={\"c\":2}; "+middleware.DefaultTrackingIDCookieName+"=generated", seen.Header.Get(keelhttp.HeaderCookie))
 	assert.Contains(t, rec.Header().Get(keelhttp.HeaderSetCookie), middleware.DefaultTrackingIDCookieName+"=generated;")
 }
 

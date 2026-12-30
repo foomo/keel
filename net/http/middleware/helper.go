@@ -2,6 +2,10 @@ package middleware
 
 import (
 	"net/http"
+	"slices"
+	"strings"
+
+	keelhttp "github.com/foomo/keel/net/http"
 )
 
 // requireCookieValue reports a cookie with an empty value as missing. It takes the
@@ -15,16 +19,24 @@ func requireCookieValue(c *http.Cookie, err error) (*http.Cookie, error) {
 }
 
 // replaceCookie adds c to the request instead of cookies with the same name.
-// [http.Request.AddCookie] alone would leave them in front of c.
+// [http.Request.AddCookie] alone would leave them in front of c. Other cookies are
+// kept as they are, also those [http.Request.Cookies] does not parse.
 func replaceCookie(r *http.Request, c *http.Cookie) {
 	if len(r.CookiesNamed(c.Name)) > 0 {
-		cookies := r.Cookies()
-		r.Header.Del("Cookie")
+		parts := strings.Split(strings.Join(r.Header.Values(keelhttp.HeaderCookie), ";"), ";")
+		for i, part := range parts {
+			parts[i] = strings.TrimSpace(part)
+		}
 
-		for _, value := range cookies {
-			if value.Name != c.Name {
-				r.AddCookie(value)
-			}
+		parts = slices.DeleteFunc(parts, func(part string) bool {
+			name, _, _ := strings.Cut(part, "=")
+			return part == "" || strings.TrimSpace(name) == c.Name
+		})
+
+		r.Header.Del(keelhttp.HeaderCookie)
+
+		if len(parts) > 0 {
+			r.Header.Set(keelhttp.HeaderCookie, strings.Join(parts, "; "))
 		}
 	}
 
