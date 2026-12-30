@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func ExampleConfig() {
+	// environment variables override the fallback: upper case, "." becomes "_"
+	if err := os.Setenv("EXAMPLE_SERVICE_ADDR", ":9090"); err != nil {
+		panic(err)
+	}
+
+	defer func() { _ = os.Unsetenv("EXAMPLE_SERVICE_ADDR") }()
+
+	addr := config.GetString(config.Config(), "example.service.addr", ":8080")
+	name := config.GetString(config.Config(), "example.service.name", "demo")
+
+	fmt.Println(addr(), name())
+	// Output: :9090 demo
+}
 
 func ExampleGetStruct() {
 	type database struct {

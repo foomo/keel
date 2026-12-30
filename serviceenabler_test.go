@@ -2,13 +2,54 @@ package keel_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/foomo/keel"
+	"github.com/foomo/keel/config"
+	"github.com/foomo/keel/service"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest"
 )
+
+func ExampleNewServiceEnabler() {
+	c := viper.New()
+	enabled := config.GetBool(c, "service.enabled", true)
+	events := make(chan string)
+
+	enabler := keel.NewServiceEnabler(zap.NewNop(), "service-enabler",
+		func() keel.Service {
+			return service.NewGoRoutine(zap.NewNop(), "demo", func(ctx context.Context, l *zap.Logger) error {
+				events <- "started"
+
+				<-ctx.Done()
+
+				events <- "stopped"
+
+				return nil
+			})
+		},
+		enabled,
+	)
+
+	// a server does this for all services added with AddService
+	go func() { _ = enabler.Start(context.Background()) }()
+
+	defer func() { _ = enabler.Close(context.Background()) }()
+
+	fmt.Println(<-events)
+
+	// the change is noticed within a second
+	config.Set(c, "service.enabled", false)
+	fmt.Println(<-events)
+
+	// Output:
+	// started
+	// stopped
+}
 
 // stopperService is a [keel.Service] that is stopped by Stop instead of Close.
 type stopperService struct {
