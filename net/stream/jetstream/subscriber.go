@@ -2,6 +2,7 @@ package jetstream
 
 import (
 	"context"
+	"slices"
 
 	"github.com/nats-io/nats.go"
 
@@ -41,7 +42,7 @@ func (s *Subscriber) Subject() string {
 // SubOpts returns the subscriber's default subscribe options followed by
 // opts.
 func (s *Subscriber) SubOpts(opts ...nats.SubOpt) []nats.SubOpt {
-	return append(s.opts, opts...)
+	return slices.Concat(s.opts, opts)
 }
 
 // Subscribe creates an asynchronous subscription that calls handler for each
