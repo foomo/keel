@@ -2,7 +2,6 @@ package middleware
 
 import (
 	"crypto/subtle"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -59,6 +58,9 @@ func BasicAuth(username string, passwordHash []byte, opts ...BasicAuthOption) ke
 
 // BasicAuthWithOptions is like [BasicAuth] but takes fully populated options.
 func BasicAuthWithOptions(username string, passwordHash []byte, opts BasicAuthOptions) keelhttp.Middleware {
+	// the realm is a quoted string, see RFC 9110, section 11.5
+	challenge := `Basic realm="` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(opts.Realm) + `"`
+
 	return func(l *zap.Logger, name string, next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			span := trace.SpanFromContext(r.Context())
@@ -69,7 +71,7 @@ func BasicAuthWithOptions(username string, passwordHash []byte, opts BasicAuthOp
 			// basic auth from request header
 			u, p, ok := r.BasicAuth()
 			if !ok || len(strings.TrimSpace(u)) < 1 || len(strings.TrimSpace(p)) < 1 {
-				w.Header().Set("WWW-Authenticate", fmt.Sprintf("Basic realm=%s", opts.Realm))
+				w.Header().Set("WWW-Authenticate", challenge)
 				httputils.UnauthorizedServerError(l, w, r, errors.New("missing basic auth credentials"))
 
 				return
@@ -80,7 +82,7 @@ func BasicAuthWithOptions(username string, passwordHash []byte, opts BasicAuthOp
 
 			errP := bcrypt.CompareHashAndPassword(passwordHash, []byte(p))
 			if !userMatch || errP != nil {
-				w.Header().Set("WWW-Authenticate", fmt.Sprintf("Basic realm=%s", opts.Realm))
+				w.Header().Set("WWW-Authenticate", challenge)
 				httputils.UnauthorizedServerError(l, w, r, errors.New("invalid basic auth credentials"))
 
 				return
