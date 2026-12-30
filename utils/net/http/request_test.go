@@ -24,6 +24,9 @@ func TestGetRequestHost(t *testing.T) {
 		{name: "host header", target: "/", host: "host.com:8080", domain: "host.com"},
 		{name: "absolute url", target: "http://url.com:9090/", host: "url.com:9090", domain: "url.com"},
 		{name: "forwarded", target: "/", forwarded: "forwarded.com:7070", host: "forwarded.com:7070", domain: "forwarded.com"},
+		{name: "first forwarded", target: "/", forwarded: "first.com:7070, proxy.local", host: "first.com:7070", domain: "first.com"},
+		{name: "first forwarded without space", target: "/", forwarded: "first.com,proxy.local", host: "first.com", domain: "first.com"},
+		{name: "empty first forwarded", target: "/", forwarded: ", proxy.local", host: "host.com:8080", domain: "host.com"},
 		{name: "forwarded over absolute url", target: "http://url.com/", forwarded: "forwarded.com", host: "forwarded.com", domain: "forwarded.com"},
 	}
 
