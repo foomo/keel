@@ -17,8 +17,10 @@ import (
 func TestRecover(t *testing.T) {
 	t.Parallel()
 
+	boom := errors.New("boom")
+
 	for name, value := range map[string]any{
-		"error": errors.New("boom"),
+		"error": boom,
 		"value": "boom",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -33,29 +35,46 @@ func TestRecover(t *testing.T) {
 			require.NoError(t, err)
 
 			resp, err := handler(req) //nolint:bodyclose // no response
-			require.NoError(t, err)
+			require.EqualError(t, err, "recovered from panic: boom")
+			assert.Equal(t, value == any(boom), errors.Is(err, boom), "a panicked error must be wrapped")
 			assert.Nil(t, resp)
 			assert.Equal(t, 1, logs.Len())
 		})
 	}
 }
 
-// TestRecover_client asserts that callers of an [http.Client] get an error for a
-// recovered request and never a nil response without one.
-func TestRecover_client(t *testing.T) {
+// TestRecover_outer asserts that RoundTripwares around Recover, which read the
+// response if there is no error, do not panic on a recovered request.
+func TestRecover_outer(t *testing.T) {
 	t.Parallel()
 
-	parent := roundtripware.RoundTripperFunc(func(*http.Request) (*http.Response, error) {
-		panic("boom")
-	})
-	client := &http.Client{
-		Transport: roundtripware.NewRoundTripper(zaptest.NewLogger(t), parent, roundtripware.Recover()),
+	for name, outer := range map[string]roundtripware.RoundTripware{
+		"none":  nil,
+		"gzip":  roundtripware.GZip(),
+		"retry": roundtripware.Retry(roundtripware.RetryWithAttempts(2), roundtripware.RetryWithDelay(0)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			parent := roundtripware.RoundTripperFunc(func(*http.Request) (*http.Response, error) {
+				panic("boom")
+			})
+
+			roundTripwares := []roundtripware.RoundTripware{roundtripware.Recover()}
+			if outer != nil {
+				roundTripwares = append(roundTripwares, outer)
+			}
+
+			client := &http.Client{
+				Transport: roundtripware.NewRoundTripper(zaptest.NewLogger(t), parent, roundTripwares...),
+			}
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com", nil)
+			require.NoError(t, err)
+
+			resp, err := client.Do(req) //nolint:bodyclose // no response
+			require.ErrorContains(t, err, "recovered from panic: boom")
+			assert.Nil(t, resp)
+		})
 	}
-
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com", nil)
-	require.NoError(t, err)
-
-	resp, err := client.Do(req) //nolint:bodyclose // no response
-	require.Error(t, err)
-	assert.Nil(t, resp)
 }
