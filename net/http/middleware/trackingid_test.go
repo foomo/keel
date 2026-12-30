@@ -85,6 +85,28 @@ func TestTrackingID_generated(t *testing.T) {
 	assert.Len(t, ids, 2)
 }
 
+// TestTrackingID_emptyCookie asserts an empty cookie is replaced, also for handlers
+// that read the cookie of the request, and other cookies are kept.
+func TestTrackingID_emptyCookie(t *testing.T) {
+	t.Parallel()
+
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	// Go does not parse the value of b
+	r.Header.Set(keelhttp.HeaderCookie, "a=1; "+middleware.DefaultTrackingIDCookieName+"=; b={\"c\":2}")
+
+	rec := httptest.NewRecorder()
+	seen := serve(middleware.TrackingID(
+		middleware.TrackingIDWithSetCookie(true),
+		middleware.TrackingIDWithGenerator(func() string { return "generated" }),
+	), rec, r)
+	require.NotNil(t, seen)
+
+	assert.Equal(t, "generated", middleware.TrackingIDFromContext(seen.Context()))
+	assert.Equal(t, "generated", seen.Header.Get(keelhttp.HeaderXTrackingID))
+	assert.Equal(t, "a=1; b={\"c\":2}; "+middleware.DefaultTrackingIDCookieName+"=generated", seen.Header.Get(keelhttp.HeaderCookie))
+	assert.Contains(t, rec.Header().Get(keelhttp.HeaderSetCookie), middleware.DefaultTrackingIDCookieName+"=generated;")
+}
+
 func TestTrackingID_disabled(t *testing.T) {
 	t.Parallel()
 

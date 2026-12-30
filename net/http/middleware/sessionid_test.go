@@ -85,6 +85,28 @@ func TestSessionID_generated(t *testing.T) {
 	assert.Len(t, ids, 2)
 }
 
+// TestSessionID_emptyCookie asserts an empty cookie is replaced, also for handlers
+// that read the cookie of the request, and other cookies are kept.
+func TestSessionID_emptyCookie(t *testing.T) {
+	t.Parallel()
+
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	// Go does not parse the value of b
+	r.Header.Set(keelhttp.HeaderCookie, "a=1; "+middleware.DefaultSessionIDCookieName+"=; b={\"c\":2}")
+
+	rec := httptest.NewRecorder()
+	seen := serve(middleware.SessionID(
+		middleware.SessionIDWithSetCookie(true),
+		middleware.SessionIDWithGenerator(func() string { return "generated" }),
+	), rec, r)
+	require.NotNil(t, seen)
+
+	assert.Equal(t, "generated", middleware.SessionIDFromContext(seen.Context()))
+	assert.Equal(t, "generated", seen.Header.Get(keelhttp.HeaderXSessionID))
+	assert.Equal(t, "a=1; b={\"c\":2}; "+middleware.DefaultSessionIDCookieName+"=generated", seen.Header.Get(keelhttp.HeaderCookie))
+	assert.Contains(t, rec.Header().Get(keelhttp.HeaderSetCookie), middleware.DefaultSessionIDCookieName+"=generated;")
+}
+
 func TestSessionID_disabled(t *testing.T) {
 	t.Parallel()
 
