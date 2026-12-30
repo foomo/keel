@@ -1,6 +1,8 @@
 package middleware_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,12 +11,35 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.uber.org/zap"
 )
+
+func ExampleTelemetry() {
+	// keel.NewServer sets the propagator of a service
+	defer otel.SetTextMapPropagator(otel.GetTextMapPropagator())
+
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+
+	handler := middleware.Telemetry(
+		middleware.TelemetryWithInjectPropagationHeader(true),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	r.Header.Set("Traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+
+	// the response carries the trace ID of the caller
+	fmt.Println(w.Header().Get("Traceparent")[3:35])
+	// Output: 4bf92f3577b34da6a3ce929d0e0e4736
+}
 
 // TestTelemetry_urlQuery asserts query strings do not end up in spans.
 func TestTelemetry_urlQuery(t *testing.T) {

@@ -1,6 +1,8 @@
 package middleware_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,6 +11,27 @@ import (
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/zap"
 )
+
+func ExampleSkip() {
+	notFound := func(l *zap.Logger, name string, next http.Handler) http.Handler {
+		return http.NotFoundHandler()
+	}
+
+	handler := middleware.Skip(notFound,
+		middleware.RequestURIBlacklistSkipper("/healthz"),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+
+	for _, target := range []string{"/healthz", "/"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil))
+
+		fmt.Println(target, w.Code)
+	}
+
+	// Output:
+	// /healthz 200
+	// / 404
+}
 
 func TestSkip(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,8 @@
 package middleware_test
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,7 +12,34 @@ import (
 	"github.com/foomo/keel/net/http/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 )
+
+func ExampleSessionID() {
+	handler := middleware.SessionID(
+		// set the cookie if the request has no session ID
+		middleware.SessionIDWithSetCookie(true),
+		middleware.SessionIDWithCookie(cookie.New("session",
+			cookie.WithDomainProvider(cookie.NewDomainProvider(
+				cookie.DomainProviderWithDomains("example.com"),
+				cookie.DomainProviderWithMappings(map[string]string{"www.example.com": "example.com"}),
+			)),
+		)),
+		middleware.SessionIDWithGenerator(func() string {
+			return "my-session-id"
+		}),
+	)(zap.NewNop(), "demo", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Println(middleware.SessionIDFromContext(r.Context()))
+	}))
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://www.example.com/", nil))
+
+	fmt.Println(w.Header().Get("Set-Cookie"))
+	// Output:
+	// my-session-id
+	// session=my-session-id; Path=/; Domain=example.com; HttpOnly; Secure
+}
 
 func TestSessionID(t *testing.T) {
 	t.Parallel()
