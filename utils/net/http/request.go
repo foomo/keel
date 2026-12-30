@@ -8,12 +8,15 @@ import (
 	keelhttp "github.com/foomo/keel/net/http"
 )
 
-// GetRequestHost returns the request's host, preferring the X-Forwarded-Host
-// header, then [http.Request.Host] for non-absolute request URLs, and the URL
-// host otherwise. The result may include a port. The header is client-controlled
-// unless set by a trusted proxy.
+// GetRequestHost returns the request's host, preferring the first
+// X-Forwarded-Host entry, then [http.Request.Host] for non-absolute request URLs,
+// and the URL host otherwise. The result may include a port. The header is
+// client-controlled unless set by a trusted proxy.
 func GetRequestHost(r *http.Request) string {
-	if value := r.Header.Get(keelhttp.HeaderXForwardedHost); value != "" {
+	// each proxy may append its host, the first one is the host the client used
+	forwarded, _, _ := strings.Cut(r.Header.Get(keelhttp.HeaderXForwardedHost), ",")
+
+	if value := strings.TrimSpace(forwarded); value != "" {
 		return value
 	} else if !r.URL.IsAbs() {
 		return r.Host
