@@ -12,22 +12,22 @@ import (
 // Error logs msg at error level on l with the given fields. The err argument
 // is not included in the log entry.
 func Error(l tlog.Logger, err error, msg string, fields ...zap.Field) {
-	LoggerWith(l, fields...).Error(msg)
+	tlog.Skip(LoggerWith(l, fields...), 1).Error(msg)
 }
 
 // Info logs msg at info level on l with the given fields.
 func Info(l tlog.Logger, msg string, fields ...zap.Field) {
-	LoggerWith(l, fields...).Info(msg)
+	tlog.Skip(LoggerWith(l, fields...), 1).Info(msg)
 }
 
 // Warn logs msg at warn level on l with the given fields.
 func Warn(l tlog.Logger, msg string, fields ...zap.Field) {
-	LoggerWith(l, fields...).Warn(msg)
+	tlog.Skip(LoggerWith(l, fields...), 1).Warn(msg)
 }
 
 // Debug logs msg at debug level on l with the given fields.
 func Debug(l tlog.Logger, msg string, fields ...zap.Field) {
-	LoggerWith(l, fields...).Debug(msg)
+	tlog.Skip(LoggerWith(l, fields...), 1).Debug(msg)
 }
 
 // GetWorkflowLogger returns the workflow logger of ctx enriched with fields.

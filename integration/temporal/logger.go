@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	tlog "go.temporal.io/sdk/log"
 	"go.uber.org/zap"
 )
 
@@ -12,12 +13,18 @@ type logger struct {
 	l *zap.Logger
 }
 
+// The SDK wraps loggers without these interfaces, which hides the caller.
+var (
+	_ tlog.WithLogger      = (*logger)(nil)
+	_ tlog.WithSkipCallers = (*logger)(nil)
+)
+
 // NewLogger returns a Temporal SDK logger that writes to l. Key-value pairs
 // are converted to zap fields with lower-cased keys, and zap fields are passed
 // through unchanged. It panics if l is nil.
 func NewLogger(l *zap.Logger) *logger {
 	return &logger{
-		l: l.WithOptions(zap.AddCallerSkip(3)),
+		l: l.WithOptions(zap.AddCallerSkip(1)),
 	}
 }
 
@@ -51,8 +58,15 @@ func (t *logger) Error(msg string, keyvals ...any) {
 }
 
 // With returns a logger that adds keyvals to every entry.
-func (t *logger) With(keyvals ...any) *logger {
-	return NewLogger(t.l.With(t.fields(keyvals...)...))
+func (t *logger) With(keyvals ...any) tlog.Logger {
+	// lazy, as the entries may be below the enabled level
+	return &logger{l: t.l.WithLazy(t.fields(keyvals...)...)}
+}
+
+// WithCallerSkip returns a logger that skips depth more stack frames when it
+// determines the caller of an entry. The SDK calls it when it wraps the logger.
+func (t *logger) WithCallerSkip(depth int) tlog.Logger {
+	return &logger{l: t.l.WithOptions(zap.AddCallerSkip(depth))}
 }
 
 // fields converts Temporal key-value pairs into zap fields. A trailing key
