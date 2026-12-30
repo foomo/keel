@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/avast/retry-go/v4 v4.7.0
 	github.com/fbiville/markdown-table-formatter v0.3.0
-	github.com/foomo/go v0.17.1
+	github.com/foomo/go v0.17.2
 	github.com/foomo/goflux v0.12.0
 	github.com/foomo/gofuncy v0.5.0
 	github.com/foomo/gostandards v0.3.0
@@ -25,7 +25,7 @@ require (
 	github.com/spf13/viper v1.21.0
 	github.com/spf13/viper/remote v1.21.0
 	github.com/stretchr/testify v1.12.1
-	github.com/tidwall/pretty v1.3.1
+	github.com/tidwall/pretty v1.3.2
 	github.com/tinylib/msgp v1.6.5
 	go.opentelemetry.io/contrib/bridges/otelzap v0.21.1
 	go.opentelemetry.io/contrib/instrumentation/host v0.73.0

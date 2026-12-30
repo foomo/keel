@@ -75,8 +75,8 @@ github.com/fbiville/markdown-table-formatter v0.3.0 h1:PIm1UNgJrFs8q1htGTw+wnnNY
 github.com/fbiville/markdown-table-formatter v0.3.0/go.mod h1:q89TDtSEVDdTaufgSbfHpNVdPU/bmfvqNkrC5HagmLY=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
-github.com/foomo/go v0.17.1 h1:tDrovWbh1dOzsBX19pII6nAPIECswhBmNSPEGBYNawY=
-github.com/foomo/go v0.17.1/go.mod h1:Zz5aBFte6ayLEJ17n4L1bqYmEEja9xTeLKC0Z1wAy+0=
+github.com/foomo/go v0.17.2 h1:NYHr2BanUFuQqotvN/N8s7/Q8mIETdtrhOvh9NeqOvI=
+github.com/foomo/go v0.17.2/go.mod h1:Zz5aBFte6ayLEJ17n4L1bqYmEEja9xTeLKC0Z1wAy+0=
 github.com/foomo/goflux v0.12.0 h1:eJTQLfwSDeIZMR6K/Soi/ogOgGXwmVyl/NoZMMO4VEA=
 github.com/foomo/goflux v0.12.0/go.mod h1:DyQgiAbDwgZq12w+RkZTZI4IvZfyskeVw53x7FKiT1o=
 github.com/foomo/gofuncy v0.5.0 h1:XPVva+7I1GAtnTtN6CvjUd2jb7SFjKEfi3esdlhUZto=

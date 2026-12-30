@@ -5,7 +5,7 @@ go 1.27.0
 replace github.com/foomo/keel => ../../
 
 require (
-	github.com/foomo/go v0.17.1
+	github.com/foomo/go v0.17.2
 	github.com/foomo/keel v0.31.0
 	github.com/foomo/opentelemetry-go v0.5.0
 	github.com/nats-io/nats-server/v2 v2.15.4
