@@ -39,7 +39,9 @@ func RecoverWithDisablePrintStack(v bool) RecoverOption {
 }
 
 // Recover returns a RoundTripware that recovers and logs panics from the next
-// handler. A recovered request returns a nil response and a nil error.
+// handler and returns them as an error. A panic value that is an error is
+// wrapped. A [Retry] listed after Recover retries the request like any other
+// failed one.
 func Recover(opts ...RecoverOption) RoundTripware {
 	options := GetDefaultRecoverOptions()
 
@@ -55,7 +57,7 @@ func Recover(opts ...RecoverOption) RoundTripware {
 // RecoverWithOptions is like [Recover] but takes fully populated options.
 func RecoverWithOptions(opts RecoverOptions) RoundTripware {
 	return func(l *zap.Logger, next Handler) Handler {
-		return func(r *http.Request) (*http.Response, error) {
+		return func(r *http.Request) (_ *http.Response, err error) {
 			span := trace.SpanFromContext(r.Context())
 			if span.IsRecording() {
 				span.AddEvent("Recover")
@@ -63,17 +65,19 @@ func RecoverWithOptions(opts RecoverOptions) RoundTripware {
 
 			defer func() {
 				if e := recover(); e != nil {
-					err, ok := e.(error)
+					cause, ok := e.(error)
 					if !ok {
-						err = fmt.Errorf("%v", e)
+						cause = fmt.Errorf("%v", e)
 					}
 
-					ll := log.WithError(l, err)
+					ll := log.WithError(l, cause)
 					if !opts.DisablePrintStack {
 						ll = log.WithAttributes(ll, semconv.ExceptionStacktrace(string(debug.Stack())))
 					}
 
 					ll.Error("recovering from panic")
+
+					err = fmt.Errorf("recovered from panic: %w", cause)
 				}
 			}()
 
