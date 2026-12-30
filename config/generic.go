@@ -54,17 +54,11 @@ func Watch[T comparable](ctx context.Context, fn func() T, callback func(T)) {
 }
 
 // WatchChan starts a goroutine that polls fn every second until ctx is done
-// and sends the value on ch whenever it changes. Sends block, so ch must be
-// drained. It returns immediately.
+// and sends the value on ch whenever it changes. A send blocks until the value
+// is received or ctx is done, in which case the value is dropped. It returns
+// immediately.
 func WatchChan[T comparable](ctx context.Context, fn func() T, ch chan T) {
-	current := fn()
-
-	watch(ctx, func() {
-		if value := fn(); value != current {
-			current = value
-			ch <- current
-		}
-	})
+	Watch(ctx, fn, func(v T) { send(ctx, ch, v) })
 }
 
 // getTyped reads key from c using the viper getter matching T.

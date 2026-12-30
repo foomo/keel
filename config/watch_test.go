@@ -71,6 +71,42 @@ func TestWatch_changes(t *testing.T) {
 	}
 }
 
+// TestWatchChan_blockedSend asserts a send nobody receives ends with the context.
+// The bubble fails if the goroutine of the watcher does not end.
+func TestWatchChan_blockedSend(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name  string
+		watch func(ctx context.Context, value *atomic.Int64)
+	}{
+		{"generic", func(ctx context.Context, value *atomic.Int64) {
+			config.WatchChan(ctx, value.Load, make(chan int64))
+		}},
+		{"typed", func(ctx context.Context, value *atomic.Int64) {
+			config.WatchInt64Chan(ctx, value.Load, make(chan int64))
+		}},
+		{"time", func(ctx context.Context, value *atomic.Int64) {
+			config.WatchTimeChan(ctx, func() time.Time { return time.Unix(value.Load(), 0) }, make(chan time.Time))
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				var value atomic.Int64
+
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+
+				tt.watch(ctx, &value)
+				value.Store(1)
+				poll()
+			})
+		})
+	}
+}
+
 // TestWatchTime_sameInstant asserts times are compared as instants, so another
 // location is not a change.
 func TestWatchTime_sameInstant(t *testing.T) {
