@@ -234,23 +234,22 @@ func TestConnect_drainOnClose(t *testing.T) {
 	}
 }
 
-// TestConnect_reconnect asserts the connection is restored after a restart of the
-// server, also with a user option that disables reconnecting.
+// TestConnect_reconnect asserts the connection is restored after the server drops
+// it, also with a user option that disables reconnecting.
 func TestConnect_reconnect(t *testing.T) {
 	t.Parallel()
 
-	port := testingx.FreePort(t)
-	srv := startServer(t, port)
+	srv := startServer(t, testingx.FreePort(t))
 	rt, logs, count := observe(t)
 
 	conn, err := keelnats.Connect(rt, srv.ClientURL(), nats.MaxReconnects(0))
 	require.NoError(t, err)
 	t.Cleanup(conn.Close)
 
-	require.NoError(t, srv.Close(t.Context()))
-	require.Eventually(t, func() bool { return !conn.IsConnected() }, 5*time.Second, 10*time.Millisecond)
-
-	startServer(t, port)
+	// a restart of the server could lose the port to another process
+	id, err := conn.GetClientID()
+	require.NoError(t, err)
+	require.NoError(t, srv.Server().DisconnectClientByID(id))
 	require.Eventually(t, func() bool {
 		return logs.FilterMessage("reconnected").Len() > 0
 	}, 10*time.Second, 10*time.Millisecond)
