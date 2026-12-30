@@ -111,8 +111,8 @@ func SessionIDWithGenerator(v SessionIDGenerator) SessionIDOption {
 }
 
 // SessionID returns a middleware that resolves the session ID from the request
-// header or, failing that, the cookie. With SetCookie, a missing cookie is
-// generated and set on both response and request. Cookie errors are answered
+// header or, failing that, the cookie. With SetCookie, a missing or empty cookie
+// is generated and set on both response and request. Cookie errors are answered
 // with 500 Internal Server Error.
 func SessionID(opts ...SessionIDOption) keelhttp.Middleware {
 	options := GetDefaultSessionIDOptions()
@@ -138,7 +138,7 @@ func SessionIDWithOptions(opts SessionIDOptions) keelhttp.Middleware {
 			var sessionID string
 			if value := r.Header.Get(opts.Header); value != "" {
 				sessionID = value
-			} else if c, err := opts.Cookie.Get(r); errors.Is(err, http.ErrNoCookie) && !opts.SetCookie {
+			} else if c, err := requireCookieValue(opts.Cookie.Get(r)); errors.Is(err, http.ErrNoCookie) && !opts.SetCookie {
 				// do nothing
 			} else if errors.Is(err, http.ErrNoCookie) && opts.SetCookie {
 				sessionID = opts.Generator()
@@ -146,7 +146,7 @@ func SessionIDWithOptions(opts SessionIDOptions) keelhttp.Middleware {
 					httputils.InternalServerError(l, w, r, errors.Wrap(err, "failed to set session id cookie"))
 					return
 				} else {
-					r.AddCookie(c)
+					replaceCookie(r, c)
 				}
 			} else if err != nil {
 				httputils.InternalServerError(l, w, r, errors.Wrap(err, "failed to read session id cookie"))
