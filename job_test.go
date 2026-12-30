@@ -183,6 +183,30 @@ func TestJob_FuncClosers(t *testing.T) {
 	require.Equal(t, []string{"a", "b", "final 2", "final 1"}, calls)
 }
 
+// TestJob_AddClosersOnce asserts a closer runs only once, in the order of its
+// first registration, and values that are not closers are skipped.
+func TestJob_AddClosersOnce(t *testing.T) {
+	t.Parallel()
+
+	calls := make(chan closerCall, 6)
+	a := &testCloser{name: "a", calls: calls}
+	b := &testCloser{name: "b", calls: calls}
+	final := &testCloser{name: "final", calls: calls}
+
+	j := keel.NewJob(keel.JobWithLogger(zaptest.NewLogger(t)))
+	j.AddFinalCloser(final)
+	j.AddClosers(a, "not a closer", b, a, final)
+	j.AddFinalClosers(a, "not a closer", final)
+
+	require.NoError(t, j.RunE())
+
+	for _, name := range []string{"a", "b", "final"} {
+		require.Equal(t, name, receive(t, calls, "closer was not called").name)
+	}
+
+	require.Empty(t, calls)
+}
+
 func TestJob_FinalizeRunsClosersAndPushersOnError(t *testing.T) {
 	t.Parallel()
 
