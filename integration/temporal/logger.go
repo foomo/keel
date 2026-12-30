@@ -59,7 +59,8 @@ func (t *logger) Error(msg string, keyvals ...any) {
 
 // With returns a logger that adds keyvals to every entry.
 func (t *logger) With(keyvals ...any) tlog.Logger {
-	return &logger{l: t.l.With(t.fields(keyvals...)...)}
+	// lazy, as the entries may be below the enabled level
+	return &logger{l: t.l.WithLazy(t.fields(keyvals...)...)}
 }
 
 // WithCallerSkip returns a logger that skips depth more stack frames when it
