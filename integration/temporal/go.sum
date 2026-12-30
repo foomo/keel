@@ -10,8 +10,8 @@ github.com/facebookgo/clock v0.0.0-20150410010913-600d898af40a h1:yDWHCSQ40h88yi
 github.com/facebookgo/clock v0.0.0-20150410010913-600d898af40a/go.mod h1:7Ga40egUymuWXxAe151lTNnCv97MddSOVsjpPPkityA=
 github.com/fbiville/markdown-table-formatter v0.3.0 h1:PIm1UNgJrFs8q1htGTw+wnnNYvwXQMMMIKNZop2SSho=
 github.com/fbiville/markdown-table-formatter v0.3.0/go.mod h1:q89TDtSEVDdTaufgSbfHpNVdPU/bmfvqNkrC5HagmLY=
-github.com/foomo/go v0.17.1 h1:tDrovWbh1dOzsBX19pII6nAPIECswhBmNSPEGBYNawY=
-github.com/foomo/go v0.17.1/go.mod h1:Zz5aBFte6ayLEJ17n4L1bqYmEEja9xTeLKC0Z1wAy+0=
+github.com/foomo/go v0.17.2 h1:NYHr2BanUFuQqotvN/N8s7/Q8mIETdtrhOvh9NeqOvI=
+github.com/foomo/go v0.17.2/go.mod h1:Zz5aBFte6ayLEJ17n4L1bqYmEEja9xTeLKC0Z1wAy+0=
 github.com/foomo/opentelemetry-go v0.5.0 h1:4MHCj7cRB+Jr8AZsrhQ+J3M/4Gka/mXG0Xv+uv6RNDI=
 github.com/foomo/opentelemetry-go v0.5.0/go.mod h1:3jSEAGFXOJMtFLiLXepEQcr9Fkz1g/JqoWqlcihW/pk=
 github.com/go-logr/logr v1.2.2/go.mod h1:jdQByPbusPIv2/zmleS9BjJVeZ6kBagPoEUsqbVz/1A=

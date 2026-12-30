@@ -5,7 +5,7 @@ go 1.27.0
 replace github.com/foomo/keel => ../../
 
 require (
-	github.com/foomo/go v0.17.1
+	github.com/foomo/go v0.17.2
 	github.com/foomo/keel v0.31.0
 	github.com/foomo/mongo-lock v0.2.0
 	github.com/go-logr/zapr v1.3.0
